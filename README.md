@@ -39,3 +39,16 @@ npm run release    # 打包；没有 runtime-pack/ 时生成 -slim，有服务�
 
 - 老 wiki：https://core.anxidc.com
 - 新 wiki：https://q1c.gitbook.io/dragoncore-course
+
+## 交流与反馈
+
+- QQ 一群：576471141
+- QQ 二群：812711815
+- QQ 三群：427125271
+- 入群备注：龙核编辑器
+
+欢迎通过 GitHub Issues 提交 Bug 反馈、功能建议和使用问题：
+
+https://github.com/xiaotang09/DragonCore-UI-Studio/issues
+
+大家的建议和问题反馈会帮助编辑器继续改进。
