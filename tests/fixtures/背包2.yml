@@ -1,0 +1,484 @@
+match: "GuiInventory"
+through: false
+priority: 1
+interactHud: false
+currentItemSize: 16
+allowEscClose: true
+hideHud: []
+Functions:
+  keyPress: "(方法.取当前按下键=='E')?{方法.关闭界面;}:0"
+  open: "方法.异步执行方法('每秒更新变量')"
+  每秒更新变量: |-
+    方法.更新变量值('player_name');
+    方法.更新变量值('vault_eco_balance');
+    方法.更新变量值('playerpoints_points');
+    方法.更新变量值('player_name');
+    方法.更新变量值('sx_value');
+    方法.更新变量值('ap_combatpower');
+    方法.更新变量值('playerTitle_use%');
+    方法.更新变量值('SXChenghao_use');
+    方法.延时(1000);
+    方法.异步执行方法('每秒更新变量');
+import: []
+背包背景_texture:
+  type: "图片"
+  x: "w*0.149"
+  y: "h*0.117"
+  width: "w*0.677"
+  height: "h*0.737"
+  texture: "bag/背景.png"
+#------------------------------------------  
+进阶系统_texture:
+  x: "w*0.760"
+  y: "h*0.173"
+  width: "w*0.058"
+  height: "h*0.047"
+  texture: "bag/图层 4.png"
+  textureHovered: "bag/图层 4(选中).png"
+  actions:
+    click: "方法.关闭界面()"
+图鉴_texture:
+  x: "w*0.678"
+  y: "h*0.488"
+  width: "w*0.055"
+  height: "h*0.028"
+  texture: "bag/图层 5.png"
+  textureHovered: "bag/图层 5(选中).png"
+  actions:
+    click: "方法.关闭界面()"
+签到_texture:
+  x: "w*0.748"
+  y: "h*0.488"
+  width: "w*0.055"
+  height: "h*0.028"
+  texture: "bag/图层 6.png"
+  textureHovered: "bag/图层 6(选中).png"
+  actions:
+    click: "方法.关闭界面()"
+属性_texture:
+  x: "w*0.149"
+  y: "h*0.200"
+  width: "w*0.048"
+  height: "h*0.045"
+  texture: "bag/图层 12.png"
+  textureHovered: "bag/图层 12(选中).png"
+  actions:
+    click: 方法.聊天('/ap stats')
+个人仓库_texture:
+  x: "w*0.538"
+  y: "h*0.488"
+  width: "w*0.055"
+  height: "h*0.036"
+  texture: "bag/图层 3.png"
+  textureHovered: "bag/图层 3(选中).png"
+  actions:
+    click: 方法.执行按键指令('打开仓库')
+魂环系统_texture:
+  x: "w*0.608"
+  y: "h*0.488"
+  width: "w*0.055"
+  height: "h*0.028"
+  texture: "bag/图层 10.png"
+  textureHovered: "bag/图层 10(选中).png"
+  actions:
+    click: 方法.执行按键指令('打开魂环')
+时装背包_texture:
+  x: "w*0.468"
+  y: "h*0.488"
+  width: "w*0.055"
+  height: "h*0.036"
+  texture: "bag/图层 2.png"
+  textureHovered: "bag/图层 2(选中).png"
+  actions:
+    click: 方法.执行按键指令('打开时装')
+垃圾桶_texture:
+  x: "w*0.149"
+  y: "h*0.790"
+  width: "w*0.035"
+  height: "h*0.06"
+  texture: "bag/图层 11.png"
+  textureHovered: "bag/图层 11(选中).png"
+  actions:
+    click: 方法.聊天('/trash')
+#------------------------------------------  
+#饰品槽
+血脉槽位_slot:
+  x: "背包背景_texture.x+13.5"
+  y: "背包背景_texture.y+153.5"
+  identifier: "血脉槽位"
+  width: 24
+  height: 24
+项链槽位_slot:
+  x: "w*0.208"
+  y: "h*0.520"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "项链槽位"
+戒指槽位_slot:
+  x: "w*0.208"
+  y: "h*0.600"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "戒指槽位"
+手镯槽位_slot:
+  x: "w*0.208"
+  y: "h*0.680"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "手镯槽位"
+头部骨槽位_slot:
+  x: "w*0.630"
+  y: "h*0.200"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "头部骨槽位"
+躯干骨槽位_slot:
+  x: "w*0.630"
+  y: "h*0.280"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "躯干骨槽位"
+左臂骨槽位_slot:
+  x: "w*0.580"
+  y: "h*0.280"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "左臂骨槽位"
+右臂骨槽位_slot:
+  x: "w*0.680"
+  y: "h*0.280"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "右臂骨槽位"
+左腿骨槽位_slot:
+  x: "w*0.580"
+  y: "h*0.360"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "左腿骨槽位"
+外附骨槽位_slot:
+  x: "w*0.630"
+  y: "h*0.360"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "外附骨槽位"
+右腿骨槽位_slot:
+  x: "w*0.680"
+  y: "h*0.360"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "右腿骨槽位"
+仙草槽位_slot:
+  x: "w*0.490"
+  y: "h*0.360"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "仙草槽位"
+卷轴槽位_slot:
+  x: "w*0.540"
+  y: "h*0.360"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "卷轴槽位"
+暗器槽位1_slot:
+  x: "w*0.720"
+  y: "h*0.280"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "暗器槽位1"
+暗器槽位2_slot:
+  x: "w*0.765"
+  y: "h*0.280"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "暗器槽位2"
+暗器槽位3_slot:
+  x: "w*0.720"
+  y: "h*0.365"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "暗器槽位3"
+暗器槽位4_slot:
+  x: "w*0.765"
+  y: "h*0.365"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "暗器槽位4"
+#------------------------------------------
+头部槽位_slot:
+  x: "w*0.208"
+  y: "h*0.190"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "container_5"
+胸部槽位_slot:
+  x: "w*0.208"
+  y: "h*0.270"
+  identifier: "container_6"
+  width: "w*0.03"
+  height: "h*0.05"
+腿部槽位_slot:
+  x: "w*0.208"
+  y: "h*0.350"
+  identifier: "container_7"
+  width: "w*0.03"
+  height: "h*0.05"
+脚部槽位_slot:
+  x: "w*0.208"
+  y: "h*0.430"
+  identifier: "container_8"
+  width: "w*0.03"
+  height: "h*0.05"
+双生战魂_slot:
+  x: "w*0.515"
+  y: "h*0.235"
+  width: "w*0.03"
+  height: "h*0.05"
+  identifier: "container_45"
+背包格子1-1_slot:
+  x: "w*0.487"
+  y: "h*0.535"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_9"
+背包格子1-2_slot:
+  x: "w*0.523"
+  y: "h*0.535"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_10"
+背包格子1-3_slot:
+  x: "w*0.557"
+  y: "h*0.535"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_11"
+背包格子1-4_slot:
+  x: "w*0.593"
+  y: "h*0.535"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_12"
+背包格子1-5_slot:
+  x: "w*0.630"
+  y: "h*0.535"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_13"
+背包格子1-6_slot:
+  x: "w*0.667"
+  y: "h*0.535"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_14"
+背包格子1-7_slot:
+  x: "w*0.703"
+  y: "h*0.535"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_15"
+背包格子1-8_slot:
+  x: "w*0.737"
+  y: "h*0.535"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_16"
+背包格子1-9_slot:
+  x: "w*0.772"
+  y: "h*0.535"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_17"
+背包格子2-1_slot:
+  x: "w*0.487"
+  y: "h*0.605"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_18"
+背包格子2-2_slot:
+  x: "w*0.523"
+  y: "h*0.605"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_19"
+背包格子2-3_slot:
+  x: "w*0.557"
+  y: "h*0.605"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_20"
+背包格子2-4_slot:
+  x: "w*0.593"
+  y: "h*0.605"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_21"
+背包格子2-5_slot:
+  x: "w*0.630"
+  y: "h*0.605"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_22"
+背包格子2-6_slot:
+  x: "w*0.667"
+  y: "h*0.605"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_23"
+背包格子2-7_slot:
+  x: "w*0.703"
+  y: "h*0.605"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_24"
+背包格子2-8_slot:
+  x: "w*0.737"
+  y: "h*0.605"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_25"
+背包格子2-9_slot:
+  x: "w*0.772"
+  y: "h*0.605"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_26"
+背包格子3-1_slot:
+  x: "w*0.487"
+  y: "h*0.680"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_27"
+背包格子3-2_slot:
+  x: "w*0.523"
+  y: "h*0.680"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_28"
+背包格子3-3_slot:
+  x: "w*0.557"
+  y: "h*0.680"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_29"
+背包格子3-4_slot:
+  x: "w*0.593"
+  y: "h*0.680"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_30"
+背包格子3-5_slot:
+  x: "w*0.630"
+  y: "h*0.680"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_31"
+背包格子3-6_slot:
+  x: "w*0.667"
+  y: "h*0.680"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_32"
+背包格子3-7_slot:
+  x: "w*0.703"
+  y: "h*0.680"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_33"
+背包格子3-8_slot:
+  x: "w*0.737"
+  y: "h*0.680"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_34"
+背包格子3-9_slot:
+  x: "w*0.772"
+  y: "h*0.680"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_35"
+背包格子4-1_slot:
+  x: "w*0.487"
+  y: "h*0.750"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_36"
+背包格子4-2_slot:
+  x: "w*0.523"
+  y: "h*0.750"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_37"
+背包格子4-3_slot:
+  x: "w*0.557"
+  y: "h*0.750"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_38"
+背包格子4-4_slot:
+  x: "w*0.593"
+  y: "h*0.750"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_39"
+背包格子4-5_slot:
+  x: "w*0.630"
+  y: "h*0.750"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_40"
+背包格子4-6_slot:
+  x: "w*0.667"
+  y: "h*0.750"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_41"
+背包格子4-7_slot:
+  x: "w*0.703"
+  y: "h*0.750"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_42"
+背包格子4-8_slot:
+  x: "w*0.737"
+  y: "h*0.750"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_43"
+背包格子4-9_slot:
+  x: "w*0.772"
+  y: "h*0.750"
+  width: "w*0.0335"
+  height: "h*0.0545"
+  identifier: "container_44"
+玩家模型_entity:
+  x: "w*0.350"
+  y: "h*0.600"
+  entity: "owner"
+  scale: 2
+金币_label:
+  x: "w*0.390"
+  y: "h*0.780"
+  scale: 1.5
+  texts:
+  - '&6%vault_eco_balance%'
+点券_label:
+  x: "w*0.255"
+  y: "h*0.780"
+  scale: 1.5
+  texts:
+  - '&d%playerpoints_points%' 
+玩家_label:
+  x: "w*0.328"
+  y: "h*0.190"
+  scale: 1.5
+  texts: "方法.合并文本('&e&l &b&l',方法.取变量('player_name'))"
+称号_label:
+  x: "w*0.328"
+  y: "h*0.24"
+  texts: "方法.取变量('playerTitle_use%' )"
+战斗力_label:
+  x: "w*0.298"
+  y: "h*0.718"
+  scale: 1.5
+  texts: "方法.合并文本('&e&l &b&l',方法.取变量('ap_combatpower'))"

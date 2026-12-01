@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- 基础 CSP：禁止插件对象 / base 改写 / 表单外发；脚本与样式保持现状（首屏内联 + 表达式引擎需要 unsafe-eval） -->
+<meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>龙核UI编辑器 · DragonCore UI Studio</title>
+<link rel="icon" href="build/icon.png">
+<link rel="stylesheet" href="src/style.css">
+<script>
+/* 首屏前先落地主题，避免重启后闪一下默认深色 */
+(function () {
+  try {
+    var raw = JSON.parse(localStorage.getItem('dcstudio.prefs') || 'null') || {};
+    var theme = raw.theme || 'forge';
+    var mode = raw.mode || 'dark';
+    if (mode === 'auto') mode = (window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+    var d = document.documentElement;
+    d.dataset.theme = theme;
+    d.dataset.mode = mode;
+    if (mode === 'light') d.classList.add('theme-light');
+    var c = String(raw.accent || '');
+    if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(c)) {
+      var hex = c.slice(1);
+      if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
+      var n = parseInt(hex, 16);
+      d.style.setProperty('--accent', '#' + hex.toLowerCase());
+      d.style.setProperty('--accent-rgb', [(n >> 16) & 255, (n >> 8) & 255, n & 255].join(','));
+    }
+  } catch (e) { /* ignore */ }
+})();
+</script>
+</head>
+<body>
+<div id="view-launcher" class="app-view"></div>
+<div id="view-project" class="app-view"></div>
+<div id="view-settings" class="app-view"></div>
+<div id="app">
+  <div class="project-bar" id="project-bar"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark"><img class="brand-icon" src="build/icon.png" alt=""></span>
+      <div class="brand-text">
+        <b>龙核UI编辑器</b>
+        <small>DragonCore UI Studio</small>
+      </div>
+    </div>
+
+    <button class="btn command-trigger" id="btn-command-search" title="搜索命令与功能（Ctrl+K）">
+      <span class="command-icon" data-icon="search"></span><span>搜索功能</span><kbd>Ctrl K</kbd>
+    </button>
+
+    <div class="tb-group topbar-history">
+      <button class="btn icon" id="btn-undo" title="撤销（Ctrl+Z）"><span data-icon="undo"></span></button>
+      <button class="btn icon" id="btn-redo" title="重做（Ctrl+Y）"><span data-icon="redo"></span></button>
+    </div>
+    <div class="tb-spacer"></div>
+    <span class="save-state" id="save-state" title="自动保存间隔可在 编辑器设置 → 存储 里调整">已保存</span>
+    <div class="tb-group">
+      <button class="btn icon" id="btn-preview-quick" data-command="btn-preview" title="预览模式（P）"><span data-icon="eye"></span></button>
+      <button class="btn primary" id="btn-run-quick" data-command="btn-sim" title="测试运行（F5）"><span data-icon="play"></span>测试运行</button>
+      <button class="btn icon err-badge" id="err-badge" data-tip="诊断信息&#10;捕获到错误时会显示数量"></button>
+      <button class="btn icon" id="btn-theme" title="切换主题"><span data-icon="theme"></span></button>
+      <button class="btn icon" id="btn-settings" title="编辑器设置（Ctrl+,）"><span data-icon="settings"></span></button>
+      <button class="btn icon" id="btn-help" title="帮助与语法速查（F1）"><span data-icon="help"></span></button>
+    </div>
+    <div class="legacy-actions" hidden>
+      <button class="btn icon" id="btn-new" title="新建界面&#10;快捷键 Ctrl+N">＋</button>
+      <button class="btn icon" id="btn-dup-doc" title="复制当前界面">⧉</button>
+      <button class="btn icon" id="btn-del-doc" title="删除当前界面">🗑</button>
+      <button class="btn icon" id="btn-history" title="操作历史">☰</button>
+      <button class="btn" id="btn-import">导入 YML</button>
+      <button class="btn" id="btn-export">导出 YML</button>
+      <button class="btn" id="btn-mockup">导出白模</button>
+      <button class="btn primary" id="btn-zip">打包导出</button>
+      <button class="btn" id="btn-project">项目</button>
+      <button class="btn" id="btn-batch">批量</button>
+      <button class="btn" id="btn-release">发布检查</button>
+      <button class="btn" id="btn-sim">▶ 测试</button>
+      <button class="btn" id="btn-code">打开方式</button>
+      <button class="btn icon" id="btn-preview" title="预览模式 (P)">👁</button>
+    </div>
+    <input type="file" id="file-yml" accept=".yml,.yaml,.txt" hidden>
+    <input type="file" id="file-img" accept="image/png,image/jpeg,image/gif,image/webp,.ttf,.otf,.woff,.woff2" multiple hidden>
+  </header>
+
+  <nav class="workspace-bar" id="workspace-nav" aria-label="工作区导航">
+    <div class="workspace-tabs" role="tablist" aria-label="工作区">
+      <button class="workspace-tab active" role="tab" aria-selected="true" aria-controls="workspace-design" data-workspace="design"><span data-icon="design"></span>设计</button>
+      <button class="workspace-tab" role="tab" aria-selected="false" aria-controls="workspace-assets" data-workspace="assets"><span data-icon="assets"></span>资源</button>
+      <button class="workspace-tab" role="tab" aria-selected="false" aria-controls="workspace-logic" data-workspace="logic"><span data-icon="logic"></span>逻辑与数据</button>
+      <button class="workspace-tab" role="tab" aria-selected="false" aria-controls="workspace-run" data-workspace="run"><span data-icon="run"></span>运行测试</button>
+      <button class="workspace-tab" role="tab" aria-selected="false" aria-controls="workspace-release" data-workspace="release"><span data-icon="release"></span>检查与发布</button>
+    </div>
+    <div class="workspace-context" id="workspace-context"></div>
+  </nav>
+
+  <div class="docbar">
+    <div class="doc-tabs" id="doc-tabs"></div>
+    <button class="btn xs ghost" id="btn-new-tab" title="新建界面"><span data-icon="plus"></span></button>
+    <div class="tb-spacer"></div>
+    <span class="docbar-info" id="docbar-info"></span>
+  </div>
+
+  <div class="main">
+
+    <!-- 左侧：组件库 / 素材 -->
+    <aside class="left panel">
+      <div class="tabs" id="left-tabs">
+        <button class="tab active" data-tab="comps">组件</button>
+        <button class="tab" data-tab="assets">素材</button>
+        <button class="tab" data-tab="tools">逻辑</button>
+      </div>
+      <div class="rz rz-l" id="rz-l" title="拖动调整宽度 · 双击恢复默认"></div>
+
+      <div class="tab-body" data-body="comps">
+        <div class="hint">点击添加，或拖入画布</div>
+        <div class="comp-grid" id="comp-grid"></div>
+      </div>
+
+      <div class="tab-body" data-body="assets" hidden>
+        <div class="assets-actions">
+          <button class="btn sm" id="btn-add-img">导入素材</button>
+          <button class="btn sm ghost" id="btn-pack-import" title="选客户端材质包目录，按 yml 引用路径自动导入缺失的贴图/字体">从材质包补缺</button>
+          <button class="btn sm ghost" id="btn-clear-assets">清空</button>
+        </div>
+        <div class="asset-search">
+          <input id="asset-q" type="text" placeholder="搜索素材…" autocomplete="off"
+                 data-tip="按文件名或路径筛选&#10;输入即过滤，回车定位第一个">
+          <select id="asset-group" class="asset-group" data-tip="按目录分组筛选&#10;素材路径里的 / 会被当成文件夹"></select>
+        </div>
+        <div class="asset-picked" id="asset-picked" hidden>
+          <span id="asset-picked-n">已选 0 个</span>
+          <button class="btn xs" id="btn-del-picked">删除选中</button>
+          <button class="btn xs ghost" id="btn-clear-picked">取消选择</button>
+        </div>
+        <div class="hint">拖 PNG / TTF 到此处可直接导入；双击素材放到画布中央</div>
+        <div class="asset-grid" id="asset-grid"></div>
+      </div>
+
+      <div class="tab-body" data-body="tools" hidden>
+        <div class="tool-card">
+          <h4>阵列复制</h4>
+          <div class="hint">选中组件后按 Ctrl+Shift+D，或点下方按钮</div>
+          <button class="btn primary block" id="btn-array">阵列复制…</button>
+        </div>
+
+        <div class="tool-card">
+          <h4>槽位网格</h4>
+          <div class="row">
+            <label>列</label><input type="number" id="grid-cols" value="9" min="1" max="20">
+            <label>行</label><input type="number" id="grid-rows" value="6" min="1" max="20">
+          </div>
+          <div class="row">
+            <label>间距</label><input type="number" id="grid-gap" value="18">
+            <label>格大小</label><input type="number" id="grid-size" value="16">
+          </div>
+          <div class="row">
+            <label>起点 ID</label><input type="number" id="grid-start" value="9">
+          </div>
+          <div class="row">
+            <label>前缀</label><input type="text" id="grid-prefix" value="container_">
+          </div>
+          <label class="chk"><input type="checkbox" id="grid-scale" checked> 槽位缩放 1.55</label>
+          <label class="chk"><input type="checkbox" id="grid-bg" checked> 生成格子背景</label>
+          <button class="btn primary block" id="btn-gen-grid">生成槽位网格</button>
+        </div>
+
+        <div class="tool-card">
+          <h4>九宫格切图</h4>
+          <div class="hint">选中一张贴图组件后切成 9 块（四角固定、四边与中心拉伸），导出的是标准组件，龙核直接认</div>
+          <div class="row">
+            <label>上/下</label><input type="number" id="s9-tb" value="4" min="0">
+            <label>左/右</label><input type="number" id="s9-lr" value="4" min="0">
+          </div>
+          <button class="btn block" id="btn-slice9">切成九宫格</button>
+        </div>
+
+        <div class="tool-card">
+          <h4>全局查找替换</h4>
+          <div class="hint">跨全部界面搜索 文本 / 组件名 / 槽位名 / 表达式，可一次替换。快捷键 Ctrl+F</div>
+          <button class="btn block" id="btn-open-findbar">打开查找替换…</button>
+        </div>
+
+        <div class="tool-card">
+          <h4>跳转关系图</h4>
+          <div class="hint">扫描所有 方法.打开GUI / 打开HUD：谁开到谁、死链、没入口的界面</div>
+          <button class="btn block" id="btn-jumpgraph">查看跳转关系…</button>
+        </div>
+
+        <div class="tool-card">
+          <h4>变量与引用</h4>
+          <div class="hint">全项目扫描 设置变量值 / 取变量 / {占位} / $简写 / 更新变量值：读写计数、「只读没来源」预警、跨界面重命名</div>
+          <button class="btn block" id="btn-vars">变量管理器…</button>
+        </div>
+
+        <div class="tool-card">
+          <h4>组件收藏夹</h4>
+          <div class="hint">把常用组件（含后代与动画）存进收藏夹，任何项目一键插入；可导出 .json 分享</div>
+          <button class="btn block" id="btn-favorites">组件收藏夹…</button>
+        </div>
+
+        <div class="tool-card">
+          <h4>界面模板库</h4>
+          <div class="hint">当前界面存为模板（含 match/画布/属性/Functions/SlotConfig），新建向导可套用；导出 .dcui.json 分享</div>
+          <button class="btn block" id="btn-uitpl">界面模板库…</button>
+        </div>
+
+        <div class="tool-card">
+          <h4>备份全部项目</h4>
+          <div class="hint">把本机所有项目各导出一份 .dcproj 到你选的文件夹，防手滑必备</div>
+          <button class="btn block" id="btn-backup-all">备份全部项目…</button>
+        </div>
+
+        <div class="tool-card">
+          <h4>SlotConfig.yml</h4>
+          <div class="hint">额外槽位（非 container_ 开头）需要在此登记</div>
+          <div id="slotcfg-list" class="slotcfg-list"></div>
+          <button class="btn sm block" id="btn-add-slotcfg">+ 新增槽位规则</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 中间：画布 -->
+    <section class="workspace-stage">
+    <section class="canvas-area design-surface" id="workspace-design" role="tabpanel" aria-labelledby="workspace-tab-design">
+      <div class="canvas-toolbar">
+        <div class="ct-group">
+          <select id="canvas-size" class="select sm" title="画布分辨率">
+            <option value="480x270">480 × 270</option>
+            <option value="640x360">640 × 360</option>
+            <option value="960x540">960 × 540</option>
+            <option value="1920x1080">1920 × 1080</option>
+            <option value="custom">自定义…</option>
+          </select>
+          <span class="ct-label">背景</span>
+          <button class="btn xs" id="btn-set-bg">设置</button>
+          <button class="btn xs ghost" id="btn-clear-bg">清除</button>
+        </div>
+        <div class="ct-spacer"></div>
+        <div class="ct-group">
+          <span class="ct-label">参考线</span>
+          <button class="btn xs" id="btn-guide-h" title="添加水平参考线&#10;拖到任意位置做对齐基准，组件靠近会自动吸附&#10;双击删除，拖出画布也会删">＋横</button>
+          <button class="btn xs" id="btn-guide-v" title="添加垂直参考线&#10;拖到任意位置做对齐基准，组件靠近会自动吸附&#10;双击删除，拖出画布也会删">＋竖</button>
+          <button class="btn xs ghost" id="btn-guide-clear" title="清除全部参考线&#10;只影响当前界面">清除</button>
+        </div>
+        <div class="ct-group">
+          <label class="chk sm"><input type="checkbox" id="chk-grid" checked> 网格</label>
+          <label class="chk sm"><input type="checkbox" id="chk-snap" checked> 吸附</label>
+          <button class="btn sm" id="btn-wheelmode" data-tip="滚轮行为 / 当前：缩放&#10;点一下切换成「滚动」&#10;缩放 = 滚轮直接放大缩小（以鼠标为中心）&#10;滚动 = 滚轮上下移动，Ctrl+滚轮才缩放"><span data-icon="mouse"></span></button>
+        </div>
+        <div class="ct-group">
+          <button class="btn xs" id="btn-zoom-out"><span data-icon="minus"></span></button>
+          <span id="zoom-label" class="zoom-label">100%</span>
+          <button class="btn xs" id="btn-zoom-in"><span data-icon="plus"></span></button>
+          <button class="btn xs" id="btn-zoom-fit">适应</button>
+        </div>
+        <div class="ct-group">
+          <span class="ct-label">模拟</span>
+          <select class="select sm" id="sel-preview-res" data-tip="逻辑分辨率预览：临时替换「方法.取屏幕宽度/高度」的值，用来检查屏幕居中/贴边公式">
+            <option value="">设计分辨率</option>
+            <option value="480x270">480 × 270</option>
+            <option value="640x360">640 × 360</option>
+            <option value="960x540">960 × 540</option>
+            <option value="1920x1080">1920 × 1080</option>
+          </select>
+          <select class="select sm" id="sel-gui-scale" data-tip="GUI Scale 视觉模拟：逻辑画布 = 显示器分辨率 ÷ GUI Scale，并按 Scale 放大显示，检查界面在游戏里实际占多大">
+            <option value="">GUI Scale：关</option>
+            <option value="1280x720x2">720p · 2x</option>
+            <option value="1920x1080x2">1080p · 2x</option>
+            <option value="1920x1080x3">1080p · 3x</option>
+            <option value="1920x1080x4">1080p · 4x</option>
+            <option value="2560x1440x4">1440p · 4x</option>
+            <option value="1280x720xauto">720p · 自动</option>
+            <option value="1920x1080xauto">1080p · 自动</option>
+            <option value="2560x1440xauto">1440p · 自动</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="canvas-scroll" id="canvas-scroll">
+        <div class="drop-hint">松开以导入贴图</div>
+        <div class="canvas-empty" id="canvas-empty" hidden>
+          <span class="canvas-empty-mark" data-icon="design"></span>
+          <h2>从第一个界面开始</h2>
+          <p>新建一个配置文件，或导入已有的 YML。组件、属性和预览会在这里显示。</p>
+          <div><button class="btn primary" data-command="btn-new-tab">新建界面</button><button class="btn" data-command="btn-import">导入 YML</button></div>
+        </div>
+        <div class="canvas-center" id="canvas-center">
+        <div class="stage-holder" id="stage-holder">
+          <div class="stage" id="stage">
+            <div class="stage-checker" id="stage-checker"></div>
+            <div class="stage-bg" id="stage-bg"></div>
+            <div class="stage-ref" id="stage-ref"></div>
+            <div class="stage-layer" id="stage-layer"></div>
+            <div class="stage-refs" id="stage-refs"></div>
+            <div class="stage-guides" id="stage-guides"></div>
+            <div class="stage-ruler-x"></div>
+            <div class="stage-ruler-y"></div>
+          </div>
+        </div>
+        </div>
+      </div>
+
+      <div class="statusbar">
+        <span id="st-doc">未命名.yml</span>
+        <span class="sb-sep"></span>
+        <span id="st-sel">未选中</span>
+        <span class="sb-sep"></span>
+        <span id="st-selinfo" title="选中组件的 x,y 与 宽×高"></span>
+        <span class="sb-sep" id="sb-selinfo-sep" hidden></span>
+        <span id="st-pos">x: 0  y: 0</span>
+        <span class="tb-spacer"></span>
+        <span id="st-canvas" title="画布逻辑尺寸（界面属性里可改）"></span>
+        <span class="sb-sep"></span>
+        <span id="st-count">0 个组件</span>
+      </div>
+    </section>
+
+    <section class="workspace-page" id="workspace-assets" role="tabpanel" aria-labelledby="workspace-tab-assets" hidden>
+      <header class="ws-page-head">
+        <div><p class="ws-eyebrow">项目资源</p><h1>素材与共享资源</h1><p>先整理贴图、字体和全局资源，再回到画布使用。左侧保留素材搜索与拖放操作。</p></div>
+        <div class="ws-head-actions"><button class="btn primary" data-command="btn-add-img">导入素材</button><button class="btn" data-command="btn-pack-import">从材质包补缺</button></div>
+      </header>
+      <div class="ws-stat-grid">
+        <div class="ws-stat"><span>项目素材</span><b id="ws-assets-count">0</b><small>贴图、字体与参考图</small></div>
+        <div class="ws-stat"><span>界面引用</span><b id="ws-asset-refs">0</b><small>全部配置文件中的资源路径</small></div>
+        <div class="ws-stat"><span>缺失资源</span><b id="ws-assets-missing">0</b><small>需要补入或修正的路径</small></div>
+      </div>
+      <div class="ws-columns">
+        <section class="ws-panel"><div class="ws-panel-head"><h2>最近导入</h2><span class="hint">在左侧搜索、分组和删除</span></div><div class="ws-asset-list" id="ws-asset-list"></div></section>
+        <section class="ws-panel"><div class="ws-panel-head"><h2>资源入口</h2></div><div class="ws-action-list">
+          <button data-project-tab="textures"><b>项目贴图素材</b><span>查看项目资源清单和引用情况</span></button>
+          <button data-project-tab="library"><b>全局资源库</b><span>跨项目复用字体、贴图与资源</span></button>
+          <button data-command="btn-slice9"><b>九宫格切图</b><span>先将贴图组件转换为可拉伸的九宫格</span></button>
+          <button data-workspace-target="design"><b>返回画布</b><span>把素材拖入界面或双击放到画布中央</span></button>
+        </div></section>
+      </div>
+    </section>
+
+    <section class="workspace-page" id="workspace-logic" role="tabpanel" aria-labelledby="workspace-tab-logic" hidden>
+      <header class="ws-page-head"><div><p class="ws-eyebrow">项目逻辑</p><h1>逻辑、规则与复用</h1><p>跨界面维护变量和跳转，在项目层维护共享数据；当前界面的网格与槽位规则也集中在这里。</p></div><button class="btn" data-command="btn-vars">变量与引用</button></header>
+      <div class="ws-stat-grid">
+        <div class="ws-stat"><span>配置文件</span><b id="ws-doc-count">0</b><small>当前项目全部界面</small></div>
+        <div class="ws-stat"><span>动作触发器</span><b id="ws-action-count">0</b><small>组件与界面触发器总数</small></div>
+        <div class="ws-stat"><span>动画组件</span><b id="ws-anim-count">0</b><small>含关键帧动画的组件</small></div>
+      </div>
+      <div class="ws-card-grid">
+        <section class="ws-panel"><h2>共享数据</h2><p class="hint">修改后对所有配置文件生效</p><div class="ws-action-list">
+          <button data-project-tab="constants"><b>常量与数值表</b><span>集中维护表达式使用的数值</span></button>
+          <button data-project-tab="theme"><b>主题配色</b><span>统一项目色彩与颜色码</span></button>
+          <button data-project-tab="fonts"><b>字体</b><span>管理项目可用字体资源</span></button>
+        </div></section>
+        <section class="ws-panel"><h2>共享规则</h2><p class="hint">槽位、函数与默认值属于项目层</p><div class="ws-action-list">
+          <button data-project-tab="slots"><b>共享槽位</b><span>维护跨界面使用的槽位定义</span></button>
+          <button data-project-tab="funcs"><b>共享函数</b><span>复用 Functions 代码片段</span></button>
+          <button data-project-tab="defaults"><b>默认设置</b><span>新建界面的画布与匹配默认值</span></button>
+        </div></section>
+        <section class="ws-panel"><h2>当前界面</h2><p class="hint">布局生成与额外槽位登记</p><div class="ws-action-list">
+          <button data-command="btn-gen-grid"><b>生成槽位网格</b><span>按行列、间距和前缀批量生成</span></button>
+          <button data-command="btn-slice9"><b>九宫格切图</b><span>把贴图拆成标准拉伸组件</span></button>
+          <button data-command="btn-add-slotcfg"><b>额外槽位规则</b><span>登记非 container_ 开头的槽位</span></button>
+        </div></section>
+        <section class="ws-panel"><h2>跨界面分析</h2><p class="hint">先定位影响范围，再批量修改</p><div class="ws-action-list">
+          <button data-command="btn-open-findbar"><b>全局查找替换</b><span>文本、组件名、槽位名与表达式</span></button>
+          <button data-command="btn-jumpgraph"><b>跳转关系图</b><span>检查入口、死链和孤立界面</span></button>
+          <button data-command="btn-vars"><b>变量与引用</b><span>读写计数、来源预警和跨界面重命名</span></button>
+        </div></section>
+        <section class="ws-panel"><h2>复用资产</h2><p class="hint">把成熟组件和界面保存成模板</p><div class="ws-action-list">
+          <button data-command="btn-favorites"><b>组件收藏夹</b><span>保存组件、后代和动画</span></button>
+          <button data-command="btn-uitpl"><b>界面模板库</b><span>复用完整界面结构与规则</span></button>
+          <button data-command="btn-batch"><b>批量操作中心</b><span>按作用域和配置一次处理</span></button>
+        </div></section>
+      </div>
+    </section>
+
+    <section class="workspace-page" id="workspace-run" role="tabpanel" aria-labelledby="workspace-tab-run" hidden>
+      <header class="ws-page-head"><div><p class="ws-eyebrow">真实环境</p><h1>运行与测试</h1><p>按顺序准备服务端和客户端。部署会覆盖运行库中的共享配置，执行前请确认备份与同步范围。</p></div><button class="btn primary" data-command="btn-sim">打开运行面板</button></header>
+      <div class="ws-run-layout">
+        <section class="ws-panel ws-run-steps">
+          <h2>测试流程</h2>
+          <ol class="ws-steps">
+            <li><span>1</span><div><b>准备运行库</b><p>导入服务端与客户端，或使用完整版内置运行库。</p></div></li>
+            <li><span>2</span><div><b>检查环境</b><p>确认 Java 版本、服务端端口和客户端启动器。</p></div></li>
+            <li><span>3</span><div><b>部署当前项目</b><p>写入项目界面和共享配置，保留覆盖前备份。</p></div></li>
+            <li><span>4</span><div><b>启动并进入游戏</b><p>启动服务端，绑定 PCL / HMCL 或直接启动客户端。</p></div></li>
+            <li><span>5</span><div><b>验证并重载</b><p>在游戏内检查布局、交互和资源；修改后重新部署或重载。</p></div></li>
+          </ol>
+        </section>
+        <section class="ws-panel"><h2>当前状态</h2><div class="ws-runtime-status" id="ws-runtime-status"><p>尚未读取运行环境</p></div><div class="ws-action-list">
+          <button data-command="btn-sim"><b>环境与部署</b><span>打开服务端、客户端和同步范围设置</span></button>
+          <button data-command="btn-code"><b>打开方式</b><span>查看服务端指令与表达式调用示例</span></button>
+          <button data-workspace-target="release"><b>前往检查与发布</b><span>导出前检查项目完整性和兼容性</span></button>
+        </div></section>
+      </div>
+    </section>
+
+    <section class="workspace-page" id="workspace-release" role="tabpanel" aria-labelledby="workspace-tab-release" hidden>
+      <header class="ws-page-head"><div><p class="ws-eyebrow">交付准备</p><h1>检查、导出与发布</h1><p>先检查，再导出。编辑器专用状态不会写入 YAML；发布包由当前项目重新生成。</p></div><button class="btn primary" data-command="btn-release">开始发布检查</button></header>
+      <div class="ws-card-grid">
+        <section class="ws-panel"><h2>1 · 检查</h2><p class="hint">先处理错误，再查看提醒</p><div class="ws-action-list">
+          <button data-command="btn-release"><b>全项目发布检查</b><span>字段、死链、变量依赖与部署说明</span></button>
+          <button data-command="btn-jumpgraph"><b>跳转关系</b><span>确认每个界面都有可达入口</span></button>
+          <button data-command="btn-vars"><b>变量来源</b><span>排查只读但没有写入来源的变量</span></button>
+        </div></section>
+        <section class="ws-panel"><h2>2 · 导出</h2><p class="hint">按用途选择交付格式</p><div class="ws-action-list">
+          <button data-command="btn-export"><b>当前界面 YML</b><span>导出单个 Gui 配置与必要引用</span></button>
+          <button data-command="btn-zip"><b>项目发布包</b><span>生成服务端 Gui、SlotConfig 与材质目录</span></button>
+          <button data-command="btn-mockup"><b>布局白模</b><span>导出布局图、贴图拆分和绘图提示词</span></button>
+        </div></section>
+        <section class="ws-panel"><h2>3 · 项目交接</h2><p class="hint">保留可继续编辑的项目文件</p><div class="ws-action-list">
+          <button data-command="btn-project"><b>返回项目工作区</b><span>查看配置文件、项目设置与概览</span></button>
+          <button data-project-action="export-project"><b>导出 .dcproj</b><span>包含界面、共享层和项目素材</span></button>
+          <button data-command="btn-import"><b>导入与校验</b><span>从 YML 或项目文件继续编辑</span></button>
+        </div></section>
+      </div>
+      <details class="ws-maintenance"><summary>维护与备份</summary><p>这些操作会影响本机项目数据，与日常导出分开存放。</p><div class="ws-head-actions"><button class="btn" data-command="btn-backup-all">备份全部项目</button><button class="btn danger" data-project-action="snapshots">项目快照与恢复</button></div></details>
+    </section>
+    </section>
+
+    <!-- 右侧：图层 + 属性 -->
+    <aside class="right panel">
+      <div class="pane" id="pane-layers">
+        <div class="pane-head">
+          <span>图层</span>
+          <div class="pane-actions">
+            <button class="btn xs ghost" id="btn-group" title="打组&#10;把选中的多个组件合成一个分组，方便整体移动/显示隐藏&#10;导出时会自动平铺，不影响游戏&#10;快捷键 Ctrl+G">打组</button>
+            <button class="btn xs ghost" id="btn-ungroup" title="解组&#10;拆开选中的分组，里面的组件回到顶层">解组</button>
+          </div>
+        </div>
+        <div class="layer-search">
+          <input id="layer-q" type="text" placeholder="搜索组件名 / 槽位名…" autocomplete="off" data-tip="按名字、槽位名（container_9）、类型（槽位/文本）筛选&#10;清空输入框或按 Esc 取消筛选">
+          <button class="btn xs ghost" id="btn-layer-clear" title="清空搜索"><span data-icon="close"></span></button>
+        </div>
+        <div class="layer-list" id="layer-list"></div>
+      </div>
+
+      <div class="pane grow" id="pane-props">
+        <div class="pane-head">
+          <span>属性</span>
+          <div class="pane-actions">
+            <button class="btn xs ghost" id="btn-dup-comp" title="原位复制一份&#10;偏移 10px，适合做重复的按钮&#10;快捷键 Ctrl+D">复制</button>
+            <button class="btn xs ghost" id="btn-del-comp" title="删除选中组件&#10;快捷键 Delete">删除</button>
+          </div>
+        </div>
+        <div class="inspector" id="inspector"></div>
+      </div>
+      <div class="rz rz-r" id="rz-r" title="拖动调整宽度 · 双击恢复默认"></div>
+    </aside>
+
+    <button class="fold-tab" id="fold-l" title="收起 / 展开左栏（Ctrl+B）">‹</button>
+    <button class="fold-tab" id="fold-r" title="收起 / 展开右栏（Ctrl+Shift+B）">›</button>
+
+  </div>
+</div>
+
+<div class="modal-root" id="modal-root"></div>
+<div class="toast-root" id="toast-root" role="status" aria-live="polite" aria-atomic="false"></div>
+  <aside class="help-drawer" id="help-drawer"></aside>
+
+<script src="src/ui-icons.js"></script>
+<script src="src/domSafe.js"></script>
+<script src="src/diagnostics.js"></script>
+<script src="src/prefs.js"></script>
+<script src="src/yaml.js"></script>
+<script src="src/schema.js"></script>
+<script src="src/wiki-data.js"></script>
+<script src="src/store.js"></script>
+<script src="src/projectStore.js"></script>
+<script src="src/project.js"></script>
+<script src="src/assets.js"></script>
+<script src="src/library.js"></script>
+<script src="lib/slotsMerge.js"></script>
+<script src="src/favorites.js"></script>
+<script src="src/vars.js"></script>
+<script src="src/colorCodes.js"></script>
+<script src="src/render.js"></script>
+<script src="src/interact.js"></script>
+<script src="src/guides.js"></script>
+<script src="src/tooltip.js"></script>
+<script src="src/ctxmenu.js"></script>
+<script src="src/ops.js"></script>
+<script src="src/batch.js"></script>
+<script src="src/anim.js"></script>
+<script src="src/presets.js"></script>
+<script src="src/findreplace.js"></script>
+<script src="src/help.js"></script>
+<script src="src/inspector.js"></script>
+<script src="src/layers.js"></script>
+<script src="src/io-lint.js"></script>
+<script src="src/io.js"></script>
+<script src="src/mockup.js"></script>
+<script src="src/templates.js"></script>
+<script src="src/samples.js"></script>
+<script src="src/launcher.js"></script>
+<script src="src/settings.js"></script>
+<script src="src/slots.js"></script>
+<script src="src/runtime.js"></script>
+<script src="src/audit.js"></script>
+<script src="src/workspaces.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>

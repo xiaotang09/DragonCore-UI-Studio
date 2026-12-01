@@ -1,0 +1,24 @@
+{
+  "name": "dragoncore-studio",
+  "version": "0.1.0-beta",
+  "description": "DragonCore UI Studio — 龙核UI编辑器，Minecraft DragonCore 界面可视化编辑器",
+  "main": "main.js",
+  "author": "DragonCore UI Studio",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --enable-logging",
+    "test": "node tests/zip-util.test.js && node tests/main.test.js && node tests/build.test.js && node tests/project-persistence.test.js && node tests/runtime.test.js && electron tests/run-electron.js",
+    "test:ui": "electron tests/run-electron.js",
+    "test:zip": "node tests/zip-util.test.js",
+    "test:runtime": "node tests/runtime.test.js",
+    "check": "node tests/check-syntax.js",
+    "pack": "node build/pack.js",
+    "zip": "node build/make-zip.js",
+    "release": "node build/pack.js && node build/make-zip.js --slim && node build/make-zip.js --full"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "rcedit": "^5.0.1"
+  }
+}

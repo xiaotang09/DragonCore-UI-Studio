@@ -1,0 +1,49 @@
+# 依赖
+node_modules/
+
+# 构建产物 / 分发包（可用 npm run release 重新生成）
+dist/
+build/smoke.png
+build/showcase.png
+
+# 共享运行库（服务端/客户端 ZIP，体积大，由使用者自备）
+runtime-pack/
+runtime-pack-backup/
+
+# 本机运行数据（绝不进入仓库）
+runtime-data/
+
+# 截图与本地工具目录
+.screenshots/
+.workbuddy/
+.trae-html-share-packages/
+
+# 日志与临时文件
+*.log
+*.part
+.zcode/
+
+# 本地 Agent 会话、计划与缓存（不进入 GitHub）
+.qoder/
+.agent/
+.codex/
+.claude/
+.cursor/
+.aider/
+.continue/
+.windsurf/
+.openai/
+.anthropic/
+.gemini/
+.copilot/
+.mcp/
+.specstory/
+.trae/
+.tmp-dc-docs/
+vibe_images/
+*.jsonl
+*.chatlog
+*.session
+AGENTS.md
+CLAUDE.md
+.cursorrules

@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>probe4</title>
+<link rel="icon" href="../build/icon.png">
+<link rel="stylesheet" href="../src/style.css">
+</head>
+<body>
+<div id="view-launcher" class="app-view"></div>
+<div id="view-project" class="app-view"></div>
+<div id="app">
+  <div class="project-bar" id="project-bar"></div>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark"><img class="brand-icon" src="../build/icon.png" alt=""></span><div class="brand-text"><b>龙核UI编辑器</b><small>selftest</small></div></div>
+    <div class="tb-group">
+      <div id="doc-tabs"></div>
+      <button class="btn icon" id="btn-new">＋</button>
+      <button class="btn icon" id="btn-dup-doc">⧉</button>
+      <button class="btn icon" id="btn-del-doc">🗑</button>
+    </div>
+    <div class="tb-group">
+      <button class="btn icon" id="btn-undo">↶</button>
+      <button class="btn icon" id="btn-redo">↷</button>
+      <button class="btn icon" id="btn-history">☰</button>
+    </div>
+    <div class="tb-group">
+      <button class="btn" id="btn-import">导入</button>
+      <button class="btn" id="btn-export">导出</button>
+      <button class="btn primary" id="btn-zip">打包</button>
+    </div>
+    <div class="tb-spacer"></div>
+    <div class="tb-group">
+      <button class="btn" id="btn-sim">模拟</button>
+      <button class="btn" id="btn-code">打开方式</button>
+      <button class="btn icon" id="btn-preview">👁</button>
+      <button class="btn icon err-badge" id="err-badge"></button>
+      <button class="btn icon" id="btn-theme">◐</button>
+      <button class="btn icon" id="btn-settings">⚙</button>
+      <button class="btn icon" id="btn-help">?</button>
+    </div>
+    <input type="file" id="file-yml" accept=".yml" hidden>
+    <input type="file" id="file-img" accept="image/png" multiple hidden>
+  </header>
+  <div class="docbar"><span class="docbar-info" id="docbar-info"></span></div>
+  <div class="main">
+    <aside class="left panel">
+      <div class="tabs" id="left-tabs">
+        <button class="tab active" data-tab="comps">组件</button>
+        <button class="tab" data-tab="assets">素材</button>
+        <button class="tab" data-tab="tools">工具</button>
+      </div>
+      <div class="tab-body" data-body="comps"><div class="comp-grid" id="comp-grid"></div></div>
+      <div class="tab-body" data-body="assets" hidden>
+        <button class="btn sm" id="btn-add-img">导入贴图</button>
+        <div class="asset-search"><input id="asset-q" type="text" placeholder="搜索素材"><select id="asset-group"></select></div>
+        <div class="asset-picked" id="asset-picked" hidden><span id="asset-picked-n">已选 0 个</span><button id="btn-del-picked">删除</button><button id="btn-clear-picked">取消</button></div>
+        <button class="btn sm ghost" id="btn-clear-assets">清空</button>
+        <div class="asset-grid" id="asset-grid"></div>
+        <div class="tool-card">
+          <h4>九宫格</h4>
+          <input type="number" id="s9-tb" value="4"><input type="number" id="s9-lr" value="4">
+          <button id="btn-slice9">切</button>
+        </div>
+        <div class="tool-card">
+          <h4>文本替换</h4>
+          <input id="find-text" type="text"><input id="repl-text" type="text">
+          <label class="chk"><input type="checkbox" id="repl-all-docs" checked> 全部界面</label>
+          <button id="btn-find">查找</button><button id="btn-replace">替换</button>
+          <div id="find-result" class="find-result"></div>
+        </div>
+      </div>
+      <div class="tab-body" data-body="tools" hidden>
+        <input type="number" id="grid-cols" value="9"><input type="number" id="grid-rows" value="3">
+        <input type="number" id="grid-gap" value="18"><input type="number" id="grid-size" value="18">
+        <input type="number" id="grid-start" value="9"><input type="text" id="grid-prefix" value="container_">
+        <input type="checkbox" id="grid-scale" checked><input type="checkbox" id="grid-bg" checked>
+        <button id="btn-gen-grid">生成</button>
+        <div id="slotcfg-list"></div>
+        <button id="btn-add-slotcfg">+</button>
+      </div>
+    </aside>
+    <section class="canvas-area">
+      <div class="canvas-toolbar">
+        <select id="canvas-size" class="select sm"><option value="480x270">480x270</option><option value="custom">c</option></select>
+        <button id="btn-set-bg">设置</button><button id="btn-clear-bg">清除</button>
+        <input type="checkbox" id="chk-grid" checked><input type="checkbox" id="chk-snap" checked>
+        <button id="btn-zoom-out">-</button><span id="zoom-label">100%</span>
+        <button id="btn-zoom-in">+</button><button id="btn-zoom-fit">fit</button>
+      </div>
+      <div class="canvas-scroll" id="canvas-scroll">
+        <div class="drop-hint">drop</div>
+        <div class="stage-holder" id="stage-holder">
+          <div class="stage" id="stage">
+            <div class="stage-bg" id="stage-bg"></div>
+            <div class="stage-ref" id="stage-ref"></div>
+            <div class="stage-layer" id="stage-layer"></div>
+            <div class="stage-refs" id="stage-refs"></div>
+            <div class="stage-guides" id="stage-guides"></div>
+            <div class="stage-ruler-x"></div>
+            <div class="stage-ruler-y"></div>
+          </div>
+        </div>
+      </div>
+      <div class="statusbar">
+        <span id="st-doc">-</span><span id="st-sel">-</span><span id="st-selinfo"></span><span id="st-pos">-</span><span id="st-canvas"></span><span id="st-count">-</span>
+      </div>
+    </section>
+    <aside class="right panel">
+      <div class="pane" id="pane-layers">
+        <div class="pane-head"><span>图层</span>
+          <div class="pane-actions"><button id="btn-group">打组</button><button id="btn-ungroup">解组</button></div>
+        </div>
+        <div class="layer-search"><input id="layer-q" type="text"></div>
+        <div class="layer-list" id="layer-list"></div>
+      </div>
+      <div class="pane grow" id="pane-props">
+        <div class="pane-head"><span>属性</span>
+          <div class="pane-actions"><button id="btn-dup-comp">复制</button><button id="btn-del-comp">删除</button></div>
+        </div>
+        <div class="inspector" id="inspector"></div>
+      </div>
+    </aside>
+  </div>
+</div>
+<div class="modal-root" id="modal-root"></div>
+<div class="toast-root" id="toast-root"></div>
+<div id="view-settings" class="app-view"></div>
+  <aside class="help-drawer" id="help-drawer"></aside>
+<pre id="RESULT" style="position:fixed;left:0;bottom:0;z-index:9999;background:#000;color:#0f0;font-size:9px;max-height:200px;overflow:auto;margin:0"></pre>
+
+<script>try{localStorage.removeItem('dcstudio.project')}catch(e){}</script>
+<script>window.__DC_NO_ONBOARD = true; try { localStorage.setItem("dcstudio.onboarded","1"); } catch(e) {}</script>
+<script>window.__DC_TEST_DB = 'dragoncore-projects-test'; window.__DC_TEST_FRESH = true; window.__DC_AUTO_PROJECT_MODE = 'copy';</script>
+<script src="../src/ui-icons.js"></script>
+<script src="../src/diagnostics.js"></script>
+<script src="../src/prefs.js"></script>
+<script src="../src/yaml.js"></script>
+<script src="../src/schema.js"></script>
+<script src="../src/store.js"></script>
+<script src="../src/projectStore.js"></script>
+<script src="../src/project.js"></script>
+<script src="../src/assets.js"></script>
+<script src="../src/library.js"></script>
+<script src="../src/render.js"></script>
+<script src="../src/interact.js"></script>
+<script src="../src/guides.js"></script>
+<script src="../src/tooltip.js"></script>
+<script src="../src/ctxmenu.js"></script>
+<script src="../src/ops.js"></script>
+<script src="../src/batch.js"></script>
+<script src="../src/anim.js"></script>
+<script src="../src/presets.js"></script>
+<script src="../src/findreplace.js"></script>
+<script src="../src/help.js"></script>
+<script src="../src/samples.js"></script>
+<script src="../src/preview.js"></script>
+<script src="../src/inspector.js"></script>
+<script src="../src/layers.js"></script>
+<script src="../src/io.js"></script>
+<script src="../src/mockup.js"></script>
+<script src="../src/templates.js"></script>
+<script src="../src/launcher.js"></script>
+<script src="../src/settings.js"></script>
+<script src="../src/slots.js"></script>
+<script src="../src/audit.js"></script>
+<script src="../src/app.js"></script>
+
+
+
+
+
+<script src="probe-bag2-run.js"></script>
+</body>
+</html>
