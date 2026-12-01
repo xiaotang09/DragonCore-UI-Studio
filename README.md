@@ -52,3 +52,7 @@ npm run release    # 打包；没有 runtime-pack/ 时生成 -slim，有服务�
 https://github.com/xiaotang09/DragonCore-UI-Studio/issues
 
 大家的建议和问题反馈会帮助编辑器继续改进。
+
+## 感谢
+
+感谢「裂」参与测试并反馈 Bug，也感谢所有提出建议、报告问题和帮助改进编辑器的朋友。
