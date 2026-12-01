@@ -37,5 +37,5 @@ npm run release    # 打包；没有 runtime-pack/ 时生成 -slim，有服务�
 
 ## 官方文档
 
-- 老 wiki（完整 API）：https://core.anxidc.com
-- 新教程：https://q1c.gitbook.io/dragoncore-course
+- 老 wiki：https://core.anxidc.com
+- 新 wiki：https://q1c.gitbook.io/dragoncore-course
