@@ -590,6 +590,20 @@
             ? list.map(([a, b]) => '<tr><td><code>' + escHtml(a) + '</code></td><td>' + escHtml(b) + '</td></tr>').join('')
             : '<tr><td colspan="2" style="color:var(--muted)">没有匹配的快捷键</td></tr>')
         + '</table>');
+      if (!q && DC.app && DC.app.keymapInfo) {
+        const info = DC.app.keymapInfo();
+        const defs = info.defs || {}, km = info.map || {};
+        const rows = Object.keys(defs).map((k) => {
+          const d = defs[k];
+          if (!d) return '';
+          const now = km[k] || d.def;
+          const changed = now !== d.def;
+          return '<tr' + (changed ? ' class="key-changed"' : '') + '><td>' + escHtml(d.label || k) + '</td><td><code>' + escHtml(d.def) + '</code></td><td><code>'
+            + escHtml(now) + '</code>' + (changed ? ' <span class="key-mark">已自定义</span>' : '') + '</td></tr>';
+        }).join('');
+        html += section('我的键位（编辑器设置 → 快捷键 可修改）',
+          '<table class="hd-t"><tr><th>操作</th><th>默认</th><th>当前</th></tr>' + rows + '</table>');
+      }
     }
 
     if (tab === 'about') {
@@ -640,6 +654,17 @@
         + (info.userData ? '<tr><td>数据目录</td><td style="word-break:break-all">' + escHtml(info.userData) + '</td></tr>' : '')
         + '</table>');
 
+      if (DC.diag && DC.diag.perf) {
+        const pf = DC.diag.perf();
+        const marksTxt = (pf.marks || []).map((m) => escHtml(m.name) + ' ' + m.at + 'ms').join(' → ');
+        html += section('性能', '<table class="hd-t">'
+          + '<tr><td>启动到可交互</td><td><b>' + (pf.bootMs == null ? '未记录' : pf.bootMs + ' ms') + '</b></td></tr>'
+          + '<tr><td>最近一次画布重绘</td><td>' + (pf.renderMs ? pf.renderMs + ' ms' : '未记录') + '</td></tr>'
+          + '<tr><td>窗口 / 缩放</td><td>' + (pf.ui ? escHtml(String(pf.ui.width)) + '×' + escHtml(String(pf.ui.height)) + ' @' + escHtml(String(pf.ui.dpr)) + 'x · 字号 ' + escHtml(pf.ui.font) + ' · 密度 ' + escHtml(pf.ui.density) : '') + '</td></tr>'
+          + '<tr><td>启动分段</td><td class="hd-mono">' + (marksTxt || '—') + '</td></tr>'
+          + '</table>');
+      }
+
       if (DC.diag && DC.diag.hasCrash()) {
         html += '<div class="hd-note">上次没有正常关闭（可能是崩溃或强制结束进程）。已自动从最近的备份恢复，检查一下最近的改动还在不在。</div>';
       }
@@ -653,6 +678,7 @@
 
       html += '<div class="hd-acts">'
         + '<button class="btn sm primary" data-diag="copy">复制诊断信息</button>'
+        + '<button class="btn sm" data-diag="export">导出诊断报告</button>'
         + '<button class="btn sm" data-diag="clear">清空错误</button>'
         + '</div>';
       html += '<div class="hd-note">对方遇到问题时：让他按 F1 → 诊断 → 复制诊断信息，把这段文字发给你，就能看到版本、环境和报错。</div>';
@@ -675,6 +701,14 @@
       b.onclick = () => {
         const act = b.dataset.diag;
         if (act === 'copy') { if (DC.diag) DC.diag.copyReport(); }
+        if (act === 'export') {
+          if (DC.diag && DC.diag.perfReport && DC.io && DC.io.download) {
+            const text = JSON.stringify(DC.diag.perfReport(), null, 2);
+            const name = 'DragonCore-诊断-' + new Date().toISOString().slice(0, 10) + '.json';
+            DC.io.download(name, new Blob([text], { type: 'application/json' }));
+            DC.toast('诊断报告已导出：' + name, 'ok');
+          }
+        }
         if (act === 'clear') { if (DC.diag) { DC.diag.clear(); render(); } }
       };
     });

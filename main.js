@@ -315,7 +315,7 @@ function buildMenu() {
       { label: '龙核 Wiki', click: () => officialLinks.openOfficialExternal('https://core.anxidc.com/', shell) },
       { type: 'separator' },
       { label: '关于', click: () => {
-        const versionLabel = app.getVersion() === '0.1.0-beta' ? '0.1beta' : app.getVersion();
+        const versionLabel = app.getVersion();
         dialog.showMessageBox(win, {
           type: 'info',
           title: '关于',

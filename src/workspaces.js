@@ -35,6 +35,7 @@
     });
     document.querySelectorAll('.tab-body').forEach((body) => { body.hidden = body.dataset.body !== name; });
     if (name === 'assets') DC.app.renderAssets();
+    if (name === 'tools' && DC.app.renderSlotCfg) DC.app.renderSlotCfg();
   }
 
   function runCommand(command, source) {
@@ -179,10 +180,12 @@
     if (right) right.hidden = name !== 'design';
     if (name === 'assets') setLeftTab('assets');
     else if (name === 'design') setLeftTab('comps');
+    else if (name === 'logic') setLeftTab('tools');
     paintContext();
     if (persist !== false && DC.prefs) DC.prefs.set('activeWorkspace', name);
     if (name === 'design' && DC.render && DC.render.draw) setTimeout(() => { try { DC.render.draw(); } catch (e) {} }, 0);
     refresh();
+    if (DC.selbar) DC.selbar.refresh();
   }
 
   function init() {
@@ -211,6 +214,14 @@
     document.querySelectorAll('[data-command]').forEach((b) => { b.onclick = () => runCommand(b.dataset.command, b); });
     document.querySelectorAll('[data-workspace-target]').forEach((b) => { b.onclick = () => show(b.dataset.workspaceTarget); });
     document.querySelectorAll('[data-project-tab]').forEach((b) => { b.onclick = () => runCommand('__project:' + b.dataset.projectTab, b); });
+    document.querySelectorAll('[data-runtime-action]').forEach((b) => {
+      b.onclick = async () => {
+        if (!DC.runtime) return;
+        const fn = DC.runtime[b.dataset.runtimeAction];
+        if (typeof fn !== 'function') return;
+        try { await fn(); } catch (e) { if (DC.toast) DC.toast('打开失败：' + (e && e.message || e), 'err'); }
+      };
+    });
     document.querySelectorAll('[data-project-action="export-project"]').forEach((b) => {
       b.onclick = () => { if (DC.io && DC.io.exportProjectFile) DC.io.exportProjectFile(); };
     });

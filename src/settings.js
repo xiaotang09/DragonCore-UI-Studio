@@ -334,6 +334,35 @@
       seg(w, 'bg', [{ v: 'plain', n: '纯色' }, { v: 'grid', n: '网格' }, { v: 'texture', n: '纹理' }]);
       return w;
     })(), '背景 质感 网格 纹理');
+
+    row(b, '对比度自检', '按 WCAG 2.1 检查当前主题的正文、按钮与语义色是否易读（AA 级）。', (() => {
+      const w = el('div');
+      w.appendChild(btn('运行自检', 'xs', () => {
+        if (!DC.ui || !DC.ui.auditContrast) { DC.toast('对比度模块未加载', 'err'); return; }
+        const res = DC.ui.auditContrast();
+        const bad = res.filter((r) => !r.ok);
+        DC.modal.open({
+          title: '对比度自检 · ' + (bad.length ? bad.length + ' 项未达标' : '全部通过'),
+          body: (body) => {
+            body.appendChild(DC.modal.hint('当前主题：' + P.get('theme') + ' · ' + P.resolvedMode() + '。普通文字阈值 4.5:1，图形与大字 3:1。'));
+            const tb = el('table', 'contrast-table');
+            const head = el('tr');
+            ['项目', '对比度', '要求', '结果'].forEach((n) => head.appendChild(el('th', null, n)));
+            tb.appendChild(head);
+            res.forEach((r) => {
+              const tr = el('tr');
+              tr.appendChild(el('td', null, r.name));
+              tr.appendChild(el('td', null, r.ratio.toFixed(2) + ':1'));
+              tr.appendChild(el('td', null, r.need.toFixed(1) + ':1'));
+              tr.appendChild(el('td', r.ok ? 'ct-ok' : 'ct-bad', r.ok ? '通过' : '不达标'));
+              tb.appendChild(tr);
+            });
+            body.appendChild(tb);
+          }
+        });
+      }));
+      return w;
+    })(), '对比度 无障碍 可读性 检查 配色');
   }
 
   function paintCanvas(main) {
@@ -555,6 +584,18 @@
       }));
       return w;
     })(), '重置 恢复 默认');
+    row(b, '面板布局', '左右栏宽度、折叠状态会记住；可一键恢复默认布局。', (() => {
+      const w = el('div');
+      w.appendChild(btn('恢复默认布局', 'xs', () => {
+        try {
+          localStorage.removeItem('dcstudio.layout');
+          Object.keys(localStorage).filter((k) => k.indexOf('dcstudio.insp') === 0).forEach((k) => localStorage.removeItem(k));
+        } catch (e) { /* ignore */ }
+        if (DC.app && DC.app.resetLayout) DC.app.resetLayout();
+        DC.toast('已恢复默认布局', 'ok');
+      }));
+      return w;
+    })(), '布局 面板 宽度 折叠 重置');
   }
 
   async function exportPrefs() {

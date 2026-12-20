@@ -362,10 +362,29 @@
     const curDoc = store.doc();
     if (curDoc && curDoc.id !== capDocId) { capDocId = curDoc.id; showAllRows = false; }
     const list = rows();
-    // 大界面性能保护：默认只渲染前 350 行，搜索/选中隐藏行时自动放开
-    const LIMIT = 350;
-    const beyondSel = !q && list.length > LIMIT && S.sel.some((id) => list.slice(LIMIT).some((x) => x.c.id === id));
-    const shown = (!showAllRows && !q && !beyondSel && list.length > LIMIT) ? list.slice(0, LIMIT) : list;
+    // v1.0.0 虚拟滚动：超过 VLIMIT 行只渲染视口窗口（固定行高 26px）+ 上下占位
+    const VLIMIT = 120;
+    const ROW_H = 26;
+    const virtual = !q && list.length > VLIMIT;
+    let renderList = list;
+    let padTop = 0, padBottom = 0, wantScroll = null;
+    root.classList.toggle('virtual', virtual);
+    root.dataset.total = String(list.length);
+    if (virtual) {
+      if (curDoc && curDoc.id !== capDocId) { capDocId = curDoc.id; root.scrollTop = 0; }
+      const vh = root.clientHeight || 420;
+      const view = Math.max(12, Math.ceil(vh / ROW_H) + 16);
+      let start = Math.max(0, Math.floor((root.scrollTop || 0) / ROW_H) - 6);
+      const selIdx = list.findIndex((x) => S.sel.includes(x.c.id));
+      if (selIdx >= 0 && (selIdx < start || selIdx >= start + view)) {
+        start = Math.max(0, Math.min(list.length - view, selIdx - 6));
+        wantScroll = start * ROW_H;
+      }
+      const end = Math.min(list.length, start + view);
+      renderList = list.slice(start, end);
+      padTop = start * ROW_H;
+      padBottom = (list.length - end) * ROW_H;
+    }
     if (!list.length) {
       if (q) {
         const e = document.createElement('div');
@@ -378,11 +397,14 @@
       }
       return;
     }
-    shown.forEach(({ c, depth }) => {
+    if (padTop) { const pd = document.createElement('div'); pd.className = 'vlist-pad'; pd.style.height = padTop + 'px'; root.appendChild(pd); }
+    renderList.forEach(({ c, depth }) => {
       const row = document.createElement('div');
       row.className = 'layer' + (S.sel.includes(c.id) ? ' active' : '') + (c.off ? ' off' : '');
       row.dataset.id = c.id;
       row.dataset.depth = String(depth);
+      row.dataset.type = c.type;
+      if (depth) row.classList.add('is-child');
       row.draggable = true;
       row.classList.toggle('is-frozen', !!c.frozen);
       const tinfo = schema.TYPES[c.type] || {};
@@ -570,13 +592,8 @@
 
       root.appendChild(row);
     });
-    if (shown.length < list.length) {
-      const more = document.createElement('button');
-      more.className = 'btn xs block layer-more';
-      more.textContent = '再显示 ' + (list.length - shown.length) + ' 个（共 ' + list.length + ' 个）';
-      more.onclick = () => { showAllRows = true; render(); };
-      root.appendChild(more);
-    }
+    if (padBottom) { const pd = document.createElement('div'); pd.className = 'vlist-pad'; pd.style.height = padBottom + 'px'; root.appendChild(pd); }
+    if (wantScroll != null) root.scrollTop = wantScroll;
   }
 
   function commitName(c, v) {
@@ -633,6 +650,13 @@
     }
     if (clr) {
       clr.onclick = () => { if (inp) inp.value = ''; q = ''; DC.app.clearSearchHit(); render(); };
+    }
+    if (root && !root.__vscroll) {
+      root.__vscroll = true;
+      root.addEventListener('scroll', () => {
+        if (!root.classList.contains('virtual') || root.__vraf) return;
+        root.__vraf = requestAnimationFrame(() => { root.__vraf = 0; try { render(); } catch (e) { /* ignore */ } });
+      });
     }
 
     // 筛选条 + 批量按钮

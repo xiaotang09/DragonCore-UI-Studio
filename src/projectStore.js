@@ -259,6 +259,7 @@
     const dm = (DC.prefs && DC.prefs.get('defaultMatch')) || 'GuiInventory';
     return {
       schema: 3,
+      tokens: [],
       id: store.uid('prj'),
       name: name || '新项目',
       desc: '',
@@ -318,6 +319,12 @@
     out.settings.defaultMatch = s.defaultMatch || s.match || 'GuiInventory';
     out.constants = Array.isArray(p.constants) ? p.constants : [];
     out.theme = Array.isArray(p.theme) ? p.theme : [];
+    out.tokens = Array.isArray(p.tokens) ? p.tokens.filter((t) => t && typeof t === 'object').map((t, i) => ({
+      id: t.id || store.uid('tk'),
+      name: String(t.name || ('令牌' + (i + 1))).trim().slice(0, 40),
+      kind: ['color', 'size', 'radius'].indexOf(t.kind) >= 0 ? t.kind : 'color',
+      value: String(t.value === undefined || t.value === null ? '' : t.value).slice(0, 80)
+    })) : [];
     out.fonts = Array.isArray(p.fonts) ? p.fonts : [];
     out.sharedSlots = (p.sharedSlots && typeof p.sharedSlots === 'object') ? p.sharedSlots : {};
     out.slotRegistry = Array.isArray(p.slotRegistry) ? p.slotRegistry.filter((s) => s && typeof s === 'object').map((s, i) => ({
@@ -382,7 +389,8 @@
       componentCount: Object.keys(p.docs || {}).reduce((n, k) => n + ((p.docs[k].comps || []).length), 0),
       createdAt: p.createdAt || 0,
       updatedAt: p.updatedAt || 0,
-      thumb: p.thumb || ''
+      thumb: p.thumb || '',
+      tags: Array.isArray(p.tags) ? p.tags.slice(0, 8) : []
     };
   }
 
@@ -741,7 +749,47 @@
 
   /* ---------------- 项目快照（本地备份 / 恢复） ---------------- */
   /* 快照正文很占空间：优先 gzip 成 Uint8Array 存，老快照（明文 data）仍可恢复 */
+  /* v1.0.0 E-05：优先放到 Web Worker 里 gzip（快照/文件历史大文本不卡主线程），失败回退主线程 */
+  let gzWorker = null, gzSeq = 0;
+  const gzWait = new Map();
+  function getGzWorker() {
+    if (gzWorker !== null) return gzWorker;
+    try {
+      if (typeof Worker === 'undefined' || !window.location) { gzWorker = false; return false; }
+      const base = /\/tests\//.test(window.location.pathname) ? '../src/workers/' : 'src/workers/';
+      const w = new Worker(new URL(base + 'compress-worker.js', window.location.href).href);
+      w.onmessage = (e) => {
+        const d = e.data || {};
+        const p = gzWait.get(d.id);
+        if (!p) return;
+        gzWait.delete(d.id);
+        p.resolve(d.error ? null : new Uint8Array(d.buffer));
+      };
+      w.onerror = () => {
+        gzWorker = false;
+        gzWait.forEach((p) => p.resolve(null));
+        gzWait.clear();
+      };
+      gzWorker = w;
+      return w;
+    } catch (e) { gzWorker = false; return false; }
+  }
+  function gzipViaWorker(text) {
+    const w = getGzWorker();
+    if (!w) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const id = ++gzSeq;
+      gzWait.set(id, { resolve });
+      const timer = setTimeout(() => { if (gzWait.has(id)) { gzWait.delete(id); resolve(null); } }, 5000);
+      const done = (v) => { clearTimeout(timer); resolve(v); };
+      gzWait.set(id, { resolve: done });
+      try { w.postMessage({ id, text: String(text) }); }
+      catch (e) { gzWait.delete(id); clearTimeout(timer); resolve(null); }
+    });
+  }
   async function gzipText(text) {
+    const viaWorker = await gzipViaWorker(text);
+    if (viaWorker) return viaWorker;
     if (typeof CompressionStream === 'undefined') return null;
     try {
       const st = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
@@ -1516,8 +1564,42 @@
   S.savedAt = 0;
   S.projectList = [];
 
+  /* v1.0.0 项目标签 / 重命名：活动项目直接改内存并落盘，非活动项目读改写工程记录 */
+  async function updateProjectMeta(id, patch) {
+    if (!db || !id) return false;
+    const pt = patch || {};
+    const applyTo = (p) => {
+      if (pt.name !== undefined) { const n = String(pt.name || '').trim(); if (n) p.name = n.slice(0, 60); }
+      if (pt.tags !== undefined) {
+        const arr = Array.isArray(pt.tags) ? pt.tags : [];
+        p.tags = Array.from(new Set(arr.map((x) => String(x || '').trim()).filter(Boolean))).slice(0, 8);
+      }
+      if (pt.desc !== undefined) p.desc = String(pt.desc || '').slice(0, 200);
+      return p;
+    };
+    try {
+      const act = S.activeProject && S.activeProject.id === id ? S.activeProject : null;
+      if (act) {
+        applyTo(act);
+        touch(act);
+        await saveNow();
+        const i = S.projectList.findIndex((x) => x.id === id);
+        if (i >= 0) S.projectList[i] = metaOf(act);
+      } else {
+        const rec = await wrap(tx(PROJECTS, 'readonly').get(id));
+        if (!rec || !rec.value) return false;
+        applyTo(rec.value);
+        await wrap(tx(PROJECTS, 'readwrite').put(rec.value));
+        await putMeta(rec.value);
+        const i = S.projectList.findIndex((x) => x.id === id);
+        if (i >= 0) S.projectList[i] = metaOf(rec.value);
+      }
+      return true;
+    } catch (e) { return false; }
+  }
+
   DC.projects = {
-    init, list, get, create, open, saveNow, autosave, markDirty, remove, duplicate,
+    init, list, get, create, open, saveNow, autosave, markDirty, remove, duplicate, updateProjectMeta,
     importRecord, replaceFromRecord, active, activeId, blankProject, normalizeProject, metaOf, onChange, syncSlotRegistry,
     docById, configList, uniqueDocName, createConfig, openConfig, deleteConfig, duplicateConfig, renameConfig,
     saveTemplate, listTemplates, getTemplate, renameTemplate, removeTemplate, createFromTemplate,

@@ -614,6 +614,15 @@
           const ay = R.parseAnchorOff(c0.p.y, 'y');
           if (ax) extra += '  ·  ' + (ax.center ? '水平中' + fmtOff(ax.off) : '距右 ' + Math.round(-ax.off));
           if (ay) extra += '  ·  ' + (ay.center ? '垂直中' + fmtOff(ay.off) : '距底 ' + Math.round(-ay.off));
+          /* v1.0.0 贴边 / 越界提示 */
+          const cd = store.doc();
+          if (cd && cd.canvas) {
+            if (g.x <= 1) extra += '  ·  贴左缘';
+            else if (g.x + g.w >= cd.canvas.w - 1) extra += '  ·  贴右缘';
+            if (g.y <= 1) extra += '  ·  贴上缘';
+            else if (g.y + g.h >= cd.canvas.h - 1) extra += '  ·  贴下缘';
+            if (g.x < -0.5 || g.y < -0.5 || g.x + g.w > cd.canvas.w + 0.5 || g.y + g.h > cd.canvas.h + 0.5) extra += '  ·  超出画布';
+          }
           showBadge(pt.x, pt.y, `${R.round(g.x)}, ${R.round(g.y)}   ${R.round(g.w)}×${R.round(g.h)}${extra}`);
         }
       } else {
@@ -688,7 +697,7 @@
           if (k.hasW && !k.wExpr) kc.p.width = r2(k.wVal * fx);
           if (k.hasH && !k.hExpr) kc.p.height = r2(k.hVal * fy);
         });
-        R.draw();
+        if (R.scheduleDraw) R.scheduleDraw(); else R.draw();
       }
       showBadge(pt.x, pt.y, c.type === 'entity'
         ? `scale ${R.evalNum(c.p.scale, 1, 1).toFixed(2)} · ${R.round(nw)} × ${R.round(nh)}`

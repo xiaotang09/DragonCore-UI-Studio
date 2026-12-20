@@ -186,7 +186,7 @@ app.whenReady().then(async () => {
 
     const base = 'http://127.0.0.1:' + port;
     await win.loadURL(base + '/index.html');
-    await win.webContents.executeJavaScript("localStorage.setItem('dcstudio.onboarded', '1')");
+    await win.webContents.executeJavaScript("localStorage.setItem('dcstudio.onboarded', '1'); localStorage.setItem('dcstudio.tourDone', '1')");
     await win.loadURL(base + '/index.html');
     const shellDeadline = Date.now() + 30000;
     while (Date.now() < shellDeadline) {
@@ -221,17 +221,28 @@ app.whenReady().then(async () => {
     await new Promise((r) => setTimeout(r, 180));
     const narrow = await win.webContents.executeJavaScript(`(() => {
       const toolbar = document.querySelector('.canvas-toolbar');
+      const clippedList = Array.from(toolbar.children).filter((child) => {
+        const r = child.getBoundingClientRect();
+        const t = toolbar.getBoundingClientRect();
+        return r.width > 0 && (r.right > t.right + 1 || r.left < t.left - 1);
+      });
+      const clipped = clippedList.length;
       return {
         overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
         width: window.innerWidth,
         scrollWidth: document.documentElement.scrollWidth,
         navVisible: getComputedStyle(document.getElementById('workspace-nav')).display !== 'none',
         toolbarOverflow: getComputedStyle(toolbar).overflowX,
-        toolbarReachable: toolbar.scrollWidth > toolbar.clientWidth && getComputedStyle(toolbar).overflowX === 'auto'
+        toolbarClipped: clipped,
+        clippedInfo: clippedList.map((c) => { const r = c.getBoundingClientRect(), t = toolbar.getBoundingClientRect(); return (c.id || c.className) + ':' + Math.round(r.left) + '-' + Math.round(r.right) + '/' + Math.round(t.left) + '-' + Math.round(t.right); }),
+        toolbarOkay: toolbar.scrollWidth <= toolbar.clientWidth + 1 && clipped === 0,
+        hasViewPop: !!document.getElementById('btn-view-pop') && !!document.getElementById('view-pop'),
+        statusZoom: !!document.getElementById('st-zoom'),
+        leftTab: (document.querySelector('#left-tabs .tab.active') || {}).dataset ? document.querySelector('#left-tabs .tab.active').dataset.tab : ''
       };
     })()`);
     console.log('SHELL-RESIZE ' + JSON.stringify(narrow));
-    if (narrow.overflow || !narrow.navVisible || !narrow.toolbarReachable) fails.push('FAIL | 外壳 | 720px 窄窗口布局');
+    if (narrow.overflow || !narrow.navVisible || !narrow.toolbarOkay || !narrow.hasViewPop || !narrow.statusZoom) fails.push('FAIL | 外壳 | 720px 窄窗口布局 ' + JSON.stringify(narrow));
     win.setSize(800, 600);
     const ipcResult = await runRuntimeIpcTest();
     console.log(ipcResult.text);

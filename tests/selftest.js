@@ -4115,15 +4115,16 @@
       }
       S.docs[ld.id] = ld; S.order.push(ld.id); S.active = ld.id; S.sel = [];
       DC.layers.render();
-      ok('图层 · 大列表只渲染前 350 行',
-        document.querySelectorAll('#layer-list .layer').length === 350 && !!document.querySelector('.layer-more'),
-        document.querySelectorAll('#layer-list .layer').length + ' 行');
-      const moreBtn = document.querySelector('.layer-more');
-      if (moreBtn) {
-        moreBtn.click();
-        ok('图层 · 点按显示全部', document.querySelectorAll('#layer-list .layer').length === 360,
-          document.querySelectorAll('#layer-list .layer').length + ' 行');
-      }
+      const vroot = document.getElementById('layer-list');
+      const vcount = document.querySelectorAll('#layer-list .layer').length;
+      ok('图层 · 大列表虚拟窗口只渲染视口行', vroot.classList.contains('virtual') && vroot.dataset.total === '360' && vcount > 0 && vcount < 120, vcount + ' 行 / 总 360');
+      vroot.scrollTop = 26 * 200;
+      vroot.dispatchEvent(new Event('scroll'));
+      await new Promise((r) => setTimeout(r, 90));
+      const vcount2 = document.querySelectorAll('#layer-list .layer').length;
+      ok('图层 · 滚动后窗口换页', vroot.classList.contains('virtual') && vcount2 > 0 && vcount2 < 120 && !!vroot.querySelector('.vlist-pad'), vcount2 + ' 行');
+      vroot.scrollTop = 0;
+      DC.layers.render();
     }
 
     /* 命令面板：打开 / 搜索 / Esc 关闭 */

@@ -13,7 +13,7 @@
     return {
       name: name || '未命名项目',
       settings: { defaultCanvas: { w: 480, h: 270 }, defaultMatch: 'GuiInventory' },
-      constants: [], theme: [], fonts: [], sharedSlots: {}, funcLib: [], textures: [],
+      constants: [], theme: [], tokens: [], fonts: [], sharedSlots: {}, funcLib: [], textures: [],
       docs: {}, order: [], lastDocId: null
     };
   }
@@ -55,6 +55,9 @@
         }
         const col = findColor(name);
         if (col) return col.code;
+        const toks = get().tokens || [];
+        const tk = toks.find((x) => x && x.name === name);
+        if (tk) return String(tk.value === undefined ? '' : tk.value);
         return m;
       });
       if (next === s) break;
@@ -325,6 +328,36 @@
       }));
     }
 
+    const rgbaCss = (v) => {
+      const m = String(v === undefined || v === null ? '' : v).trim().match(/^(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(\d{1,3}))?$/);
+      if (!m) return '';
+      return 'rgba(' + m[1] + ',' + m[2] + ',' + m[3] + ',' + (m[4] === undefined ? 1 : Math.max(0, Math.min(1, Number(m[4]) / 255))) + ')';
+    };
+    /* v1.0.0 F-04：设计令牌改值时，按需同步所有「值等于旧值」的字体/颜色字段（一次事务、可撤销） */
+    const propagateToken = (oldVal, newVal, tname) => {
+      const docs = (S.order || []).map((id) => S.docs[id]).filter(Boolean);
+      let n = 0;
+      if (!oldVal || oldVal === newVal) return 0;
+      store.transaction(() => {
+        docs.forEach((d) => {
+          ['bgAsset', 'refAsset'].forEach((k) => { if (typeof d[k] === 'string' && d[k].trim() === oldVal.trim()) { d[k] = newVal; n++; } });
+          (d.comps || []).forEach((c) => {
+            if (!c || !c.p) return;
+            ['color', 'texture', 'textureHovered', 'bgAsset', 'refAsset'].forEach((k) => {
+              const v = c.p[k];
+              if (typeof v === 'string' && v.trim() === oldVal.trim()) { c.p[k] = newVal; n++; }
+            });
+          });
+        });
+      }, '设计令牌「' + tname + '」改值同步 ' + n + ' 处');
+      if (n) {
+        try { DC.store.invalidateDocPool(); } catch (e) { /* ignore */ }
+        if (DC.app && DC.app.refreshAll) DC.app.refreshAll();
+        if (DC.autosave) DC.autosave();
+      }
+      return n;
+    };
+
     function renderTheme() {
       content.innerHTML = '';
       content.appendChild(DC.modal.hint('命名颜色可写进文本/提示：{{颜色名}} → 导出为 § 颜色码。'));
@@ -344,6 +377,53 @@
       });
       content.appendChild(btn('+ 新增颜色', 'sm primary', () => {
         p.theme.push({ id: 't' + Date.now(), name: '颜色' + (p.theme.length + 1), code: '§f' });
+        save(); renderTheme();
+      }));
+
+      /* ---- v1.0.0 F-04 项目设计令牌 ---- */
+      content.appendChild(el('h4', 'proj-sec-title', '设计令牌（可复用于任意字段）'));
+      content.appendChild(DC.modal.hint('在任意字段写 {{令牌名}}（如 color 填 {{主色}}、width 填 {{按钮宽}}）：编辑器预览与导出都会替换成下面的值；改令牌值时可同步更新所有同值字段。'));
+      if (!Array.isArray(p.tokens)) p.tokens = [];
+      p.tokens.forEach((tk, i) => {
+        const r = rowBox();
+        r.appendChild(inp(tk.name || '', (v) => { tk.name = String(v || '').trim(); save(); }, '令牌名', 'proj-inp name'));
+        const kindSel = el('select', 'select sm');
+        [['color', '颜色 RGBA'], ['size', '尺寸 px'], ['radius', '圆角 px']].forEach(([v, n]) => {
+          const o = el('option', null, n); o.value = v; kindSel.appendChild(o);
+        });
+        kindSel.value = tk.kind || 'color';
+        kindSel.onchange = () => { tk.kind = kindSel.value; save(); renderTheme(); };
+        r.appendChild(kindSel);
+        const oldVal = String(tk.value === undefined ? '' : tk.value);
+        const valInp = inp(oldVal, async (v) => {
+          const nv = String(v === undefined ? '' : v).trim();
+          tk.value = nv;
+          save();
+          if (oldVal && nv !== oldVal) {
+            const okSync = await DC.confirm('设计令牌「' + (tk.name || '未命名') + '」从 ' + oldVal + ' 改为 ' + nv + '。\n\n是否同时把所有组件里值等于旧值的颜色 / 贴图字段一起更新？（写 {{' + (tk.name || '令牌') + '}} 的字段本来就会自动生效）', { okText: '同步更新同值字段' });
+            if (okSync) {
+              const n = propagateToken(oldVal, nv, tk.name || '未命名');
+              DC.toast(n ? '已同步更新 ' + n + ' 处同值字段' : '没有找到值等于旧值的字段（引用 {{令牌}} 的仍会自动生效）', 'ok');
+            }
+            renderTheme();
+          }
+        }, tk.kind === 'color' ? '255,122,69,255' : '16', 'proj-inp');
+        r.appendChild(valInp);
+        if ((tk.kind || 'color') === 'color') {
+          const sw = el('span', 'proj-swatch');
+          sw.style.background = rgbaCss(tk.value) || 'transparent';
+          r.appendChild(sw);
+        }
+        r.appendChild(btn('删除', 'xs ghost', async () => {
+          const okd = await DC.confirm('删除设计令牌「' + (tk.name || '未命名') + '」？已写 {{' + (tk.name || '令牌') + '}} 的字段将不再替换。', { danger: true, okText: '删除' });
+          if (!okd) return;
+          p.tokens.splice(i, 1); save(); renderTheme();
+        }));
+        content.appendChild(r);
+      });
+      content.appendChild(btn('+ 新增令牌', 'sm primary', () => {
+        if (!Array.isArray(p.tokens)) p.tokens = [];
+        p.tokens.push({ id: 'tk' + Date.now(), name: '令牌' + (p.tokens.length + 1), kind: 'color', value: '255,122,69,255' });
         save(); renderTheme();
       }));
     }

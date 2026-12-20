@@ -9,6 +9,9 @@
   let lvSort = 'updated';
   let phQuery = '';
   let phSort = 'order';
+  let lvView = 'grid';
+  let lvTag = '';
+  try { lvView = localStorage.getItem('dcstudio.lvView') === 'list' ? 'list' : 'grid'; } catch (e) { /* ignore */ }
 
   const el = (tag, cls, txt) => {
     const e = document.createElement(tag);
@@ -273,7 +276,22 @@
     sortSel.value = lvSort;
     tools.appendChild(searchWrap);
     tools.appendChild(sortSel);
+    const vt = el('div', 'lv-view-toggle');
+    [['grid', '卡片'], ['list', '列表']].forEach(([v, n]) => {
+      const b = el('button', v === lvView ? 'on' : '', n);
+      b.type = 'button';
+      b.title = v === 'grid' ? '卡片视图' : '列表视图（适合项目多时快速浏览）';
+      b.onclick = () => {
+        lvView = v;
+        try { localStorage.setItem('dcstudio.lvView', v); } catch (e) { /* ignore */ }
+        showLauncher();
+      };
+      vt.appendChild(b);
+    });
+    tools.appendChild(vt);
     wrap.appendChild(tools);
+    const tagBar = el('div', 'lv-tagbar');
+    wrap.appendChild(tagBar);
 
     const head = el('div', 'lv-section-head');
     head.appendChild(el('h2', null, '最近项目'));
@@ -290,6 +308,21 @@
       if (lvQuery) {
         const q = lvQuery.toLowerCase();
         list = list.filter((p) => (p.name + ' ' + (p.desc || '')).toLowerCase().indexOf(q) >= 0);
+      }
+      if (lvTag) list = list.filter((p) => Array.isArray(p.tags) && p.tags.indexOf(lvTag) >= 0);
+      grid.className = 'lv-grid' + (lvView === 'list' ? ' list' : '');
+      tagBar.innerHTML = '';
+      const tagSet = new Set();
+      S.projectList.forEach((p) => (p.tags || []).forEach((t) => tagSet.add(t)));
+      if (tagSet.size) {
+        const mkTag = (label, val) => {
+          const b = el('button', 'lv-tag-chip' + (lvTag === val ? ' on' : ''), label);
+          b.type = 'button';
+          b.onclick = () => { lvTag = val; paintGrid(); };
+          return b;
+        };
+        tagBar.appendChild(mkTag('全部', ''));
+        Array.from(tagSet).forEach((t) => tagBar.appendChild(mkTag('#' + t, t)));
       }
       if (lvSort === 'name') list.sort((a, b) => String(a.name).localeCompare(String(b.name), 'zh'));
       else if (lvSort === 'created') list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -325,8 +358,15 @@
         title.appendChild(el('span', 'lv-card-meta', (p.docCount || 0) + ' 个配置文件 · ' + (p.componentCount || 0) + ' 组件'));
         body.appendChild(title);
         if (p.desc) body.appendChild(el('div', 'lv-card-desc', p.desc));
+        if ((p.tags || []).length) {
+          const tw = el('div', 'lv-tags');
+          p.tags.forEach((t) => tw.appendChild(el('span', 'lv-tag', '#' + t)));
+          body.appendChild(tw);
+        }
         const foot = el('div', 'lv-card-foot');
-        foot.appendChild(el('span', 'lv-time', fmtTime(p.updatedAt)));
+        const timeEl = el('span', 'lv-time', (DC.ui && DC.ui.relativeTime) ? DC.ui.relativeTime(p.updatedAt) : fmtTime(p.updatedAt));
+        timeEl.title = p.updatedAt ? new Date(p.updatedAt).toLocaleString() : '';
+        foot.appendChild(timeEl);
         const acts = el('div', 'lv-card-acts');
         acts.appendChild(btn('打开', 'xs primary', () => openProject(p.id)));
         acts.appendChild(btn('复制', 'xs ghost', async () => {
@@ -343,7 +383,61 @@
         foot.appendChild(acts);
         body.appendChild(foot);
         card.appendChild(body);
-        card.onclick = (e) => { if (e.target.closest('button')) return; openProject(p.id); };
+        /* v1.0.0 卡片 ⋯ 菜单：重命名 / 标签 / 复制 / 导出 / 删除 */
+        const menuWrap = el('div', 'lv-card-menu');
+        const menuBtn = el('button', 'lv-card-menu-btn', '⋯');
+        menuBtn.type = 'button';
+        menuBtn.title = '项目操作：重命名、标签、复制、导出、删除';
+        menuBtn.setAttribute('aria-label', '项目操作 ' + p.name);
+        const pop = el('div', 'lv-card-pop');
+        pop.hidden = true;
+        const mi = (label, fn, danger) => {
+          const b = el('button', danger ? 'danger' : '', label);
+          b.type = 'button';
+          b.onclick = (e) => { e.stopPropagation(); pop.hidden = true; fn(); };
+          pop.appendChild(b);
+        };
+        mi('重命名…', async () => {
+          const nm = await DC.inputDialog({ title: '重命名项目', label: '项目名', value: p.name });
+          if (!nm || !nm.trim() || nm.trim() === p.name) return;
+          const okMeta = await DC.projects.updateProjectMeta(p.id, { name: nm.trim() });
+          DC.toast(okMeta ? '已重命名为「' + nm.trim() + '」' : '重命名失败', okMeta ? 'ok' : 'err');
+          showLauncher();
+        });
+        mi('标签…', async () => {
+          const v = await DC.inputDialog({ title: '项目标签', label: '标签（逗号分隔，最多 8 个）', value: (p.tags || []).join(', ') });
+          if (v === null) return;
+          const tags = String(v).split(/[,，]/).map((x) => x.trim()).filter(Boolean);
+          const okMeta = await DC.projects.updateProjectMeta(p.id, { tags });
+          DC.toast(okMeta ? (tags.length ? '已保存标签：' + tags.join('、') : '已清空标签') : '标签保存失败', okMeta ? 'ok' : 'err');
+          showLauncher();
+        });
+        mi('复制项目', async () => {
+          const np = await DC.projects.duplicate(p.id);
+          if (np) { DC.toast('已复制项目：' + np.name, 'ok'); showLauncher(); }
+        });
+        mi('导出 .dcproj', async () => {
+          if (!DC.io || !DC.io.exportProjectFile) return;
+          const prevId = DC.projects.activeId ? DC.projects.activeId() : '';
+          try {
+            if (prevId !== p.id) await DC.projects.open(p.id);
+            await DC.io.exportProjectFile();
+          } catch (e) { DC.toast('导出失败：' + e.message, 'err'); }
+          if (prevId && prevId !== p.id) { try { await DC.projects.open(prevId); } catch (e) { /* ignore */ } }
+          showLauncher();
+        });
+        mi('删除项目', async () => {
+          const okDel = await DC.confirm('删除项目「' + p.name + '」？\n\n项目内的配置文件、共享设置和项目素材都会删除。此操作不能撤销。', { danger: true, okText: '删除项目' });
+          if (!okDel) return;
+          await DC.projects.remove(p.id);
+          DC.toast('已删除项目', 'ok');
+          showLauncher();
+        }, true);
+        menuBtn.onclick = (e) => { e.stopPropagation(); pop.hidden = !pop.hidden; };
+        menuWrap.appendChild(menuBtn);
+        menuWrap.appendChild(pop);
+        card.appendChild(menuWrap);
+        card.onclick = (e) => { if (e.target.closest('button')) return; pop.hidden = true; openProject(p.id); };
         card.tabIndex = 0;
         card.setAttribute('role', 'button');
         card.setAttribute('aria-label', '打开项目 ' + p.name);
@@ -369,6 +463,7 @@
 
   /* 项目模板管理：查看 / 从模板新建 / 删除 */
   async function templateDialog() {
+    try { await DC.require('samples'); } catch (e) { /* 示例可缺省 */ }
     const tpls = await DC.projects.listTemplates().catch(() => []);
     DC.modal.open({
       title: '项目模板',
@@ -822,6 +917,7 @@
     setView('editor');
     renderProjectBar();
     DC.app.refreshAll();
+    if (DC.tour && DC.tour.maybeStart) setTimeout(() => { try { DC.tour.maybeStart(); } catch (e) { /* ignore */ } }, 700);
   }
 
   function renderProjectBar() {
@@ -947,6 +1043,7 @@
   }
 
   async function createSampleProject() {
+    try { await DC.require('samples'); } catch (e) { /* 示例可缺省 */ }
     const p = await DC.projects.create({ name: '示例项目', desc: '背包 + 菜单 + 商店 + HUD，用于快速了解项目结构' });
     await DC.projects.open(p.id);
     ['backpack', 'menu', 'shop', 'hud'].forEach((k) => {

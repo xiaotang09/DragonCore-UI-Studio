@@ -23,6 +23,8 @@
     clientLog: '',
     clientLogEpoch: 0,
     clientLogTimer: 0,
+    clientQuery: '',
+    clientLevel: 'all',
     syncTimer: 0,
     syncBusy: false,
     lastSync: null,
@@ -500,6 +502,9 @@
     tabs.appendChild(refs.tabConsole);
     tabs.appendChild(refs.tabClient);
     tabs.appendChild(refs.tabDeploy);
+    /* v1.0.0 F-03：环境体检 / 部署时间线 */
+    tabs.appendChild(btn('环境体检', 'xs ghost', healthDialog));
+    tabs.appendChild(btn('部署时间线', 'xs ghost', deployTimelineDialog));
     // 部署产生备份时显示：一键打开资源管理器对应位置
     refs.backupBtn = btn('打开备份目录', 'xs ghost', openBackupDir);
     refs.backupBtn.style.display = 'none';
@@ -515,6 +520,41 @@
     refs.log = h('pre', 'rt-log');
     refs.log.id = 'rt-log';
     box.appendChild(refs.log);
+    /* v1.0.0 F-03：客户端日志搜索 / 级别过滤 / 复制最近 200 行 / 导出 */
+    refs.clientTools = h('div', 'rt-log-tools');
+    refs.clientTools.hidden = true;
+    const logQ = input('rt-log-q', '搜索客户端日志…');
+    logQ.id = 'rt-log-q';
+    logQ.oninput = () => { st.clientQuery = logQ.value.trim(); if (st.tab === 'client') paintLogs(); };
+    const lvlSel = h('select', 'select sm rt-log-lvl');
+    [['all', '全部级别'], ['err', '只看 ERROR'], ['warn', '只看 WARN']].forEach(([v, n]) => {
+      const o = document.createElement('option'); o.value = v; o.textContent = n; lvlSel.appendChild(o);
+    });
+    lvlSel.onchange = () => { st.clientLevel = lvlSel.value; if (st.tab === 'client') paintLogs(); };
+    const copyRecent = btn('复制最近 200 行', 'xs ghost', async () => {
+      const lines = String(st.clientLog || '').split('\n').slice(-200).join('\n');
+      if (!lines.trim()) { toast('还没有客户端日志', 'err'); return; }
+      try { await navigator.clipboard.writeText(lines); toast('已复制最近 200 行日志', 'ok'); }
+      catch (e) { toast('复制失败：' + errText(e), 'err'); }
+    });
+    const exportLog = btn('导出日志', 'xs ghost', async () => {
+      const text = String(st.clientLog || '');
+      if (!text.trim()) { toast('还没有客户端日志', 'err'); return; }
+      const name = '客户端日志-' + new Date().toISOString().slice(0, 10) + '.log';
+      if (api && api.saveFile) {
+        const r = await api.saveFile({ title: '导出客户端日志', defaultPath: name, content: text, filters: [{ name: '日志文件', extensions: ['log', 'txt'] }] });
+        if (r && r.ok) toast('客户端日志已导出：' + r.path, 'ok');
+        else if (r && r.error) toast('导出失败：' + r.error, 'err');
+        return;
+      }
+      if (DC.io && DC.io.download) { DC.io.download(name, new Blob([text], { type: 'text/plain;charset=utf-8' })); toast('客户端日志已下载：' + name, 'ok'); }
+    });
+    refs.clientTools.appendChild(logQ);
+    refs.clientTools.appendChild(lvlSel);
+    refs.clientTools.appendChild(btn('清空筛选', 'xs ghost', () => { logQ.value = ''; lvlSel.value = 'all'; st.clientQuery = ''; st.clientLevel = 'all'; if (st.tab === 'client') paintLogs(); }));
+    refs.clientTools.appendChild(copyRecent);
+    refs.clientTools.appendChild(exportLog);
+    box.appendChild(refs.clientTools);
 
     const cmd = h('div', 'rt-cmd-wrap');
     // 簇13：常用指令收藏 chips（点击回填，✕ 移除）
@@ -550,6 +590,7 @@
     refs.tabConsole.classList.toggle('ghost', tab !== 'console');
     refs.tabClient.classList.toggle('ghost', tab !== 'client');
     refs.tabDeploy.classList.toggle('ghost', tab !== 'deploy');
+    if (refs.clientTools) refs.clientTools.hidden = tab !== 'client';
     if (tab === 'client') startClientLogTimer();
     else stopClientLogTimer();
     paintLogs();
@@ -748,8 +789,7 @@
       return;
     }
     if (st.tab === 'client') {
-      refs.log.textContent = st.clientLog
-        || '还没有客户端日志。直接启动客户端，或打开启动器开始游戏后，这里会显示 Java / 游戏输出。';
+      paintClientLog(st.clientLog);
       refs.log.scrollTop = refs.log.scrollHeight;
       return;
     }
@@ -757,6 +797,45 @@
     logEls = 0;
     st.logs.forEach((it) => appendOne(it, true));
     scrollLog();
+  }
+
+  /* v1.0.0：客户端日志按级别着色；textContent 与原始文本保持完全一致（便于复制与测试） */
+  const CLIENT_LOG_EMPTY = '还没有客户端日志。直接启动客户端，或打开启动器开始游戏后，这里会显示 Java / 游戏输出。';
+  const CLIENT_LOG_NO_MATCH = '没有匹配当前搜索 / 级别筛选的日志行。';
+  function filterClientLines(text) {
+    let lines = String(text || '').split('\n');
+    if (st.clientQuery) {
+      const q = String(st.clientQuery).toLowerCase();
+      lines = lines.filter((l) => l.toLowerCase().indexOf(q) >= 0);
+    }
+    if (st.clientLevel === 'err') lines = lines.filter((l) => /ERROR|Exception|FATAL|严重|错误/.test(l));
+    else if (st.clientLevel === 'warn') lines = lines.filter((l) => /WARN|警告/.test(l));
+    return lines;
+  }
+  function paintClientLog(text) {
+    const pre = refs.log;
+    if (!pre) return;
+    if (!text) { pre.textContent = CLIENT_LOG_EMPTY; return; }
+    const filtered = !!(st.clientQuery || st.clientLevel !== 'all');
+    const lines = filterClientLines(text);
+    if (!lines.length) { pre.textContent = CLIENT_LOG_NO_MATCH; return; }
+    const rawLines = filtered ? null : String(text).split('\n');
+    const frag = document.createDocumentFragment();
+    lines.forEach((line, i) => {
+      let cls = 'rt-log-line';
+      if (/^\s*(ERROR|Exception|Caused by|FATAL)|\[(ERROR|FATAL)\]|严重|错误|\bat [\w$.]+\(/.test(line)) cls += ' is-err';
+      else if (/^\s*WARN|\[WARN\]|警告/.test(line)) cls += ' is-warn';
+      const span = document.createElement('span');
+      span.className = cls;
+      span.textContent = line;
+      frag.appendChild(span);
+      if (i < lines.length - 1) frag.appendChild(document.createTextNode('\n'));
+    });
+    pre.innerHTML = '';
+    pre.appendChild(frag);
+    if (rawLines === null) {
+      // 筛选模式：不自动滚动，保留用户查看位置
+    }
   }
 
   /* ---------------- 离线直启客户端 ---------------- */
@@ -778,7 +857,7 @@
       if (r && r.ok) {
         st.clientLog = r.text || '';
         if (st.tab === 'client' && refs.log) {
-          refs.log.textContent = st.clientLog || '还没有客户端日志。直接启动客户端，或打开启动器开始游戏后，这里会显示 Java / 游戏输出。';
+          paintClientLog(st.clientLog);
           refs.log.scrollTop = refs.log.scrollHeight;
         }
       } else if (r && r.error) {
@@ -1148,6 +1227,7 @@
     }
     if (r && r.report) {
       st.deploy = Object.assign({ at: Date.now() }, r.report);
+      recordDeploy(st.deploy);
       if (st.tab === 'deploy') paintLogs();
       // 簇12：被覆盖的 Gui 文件旧全文存进文件历史
       await recordFileHistory(st.projectId, r.report.fullOlds);
@@ -2129,6 +2209,7 @@
           paintPackages();
         } else if (ev.type === 'deploy') {
           st.deploy = Object.assign({ at: Date.now() }, ev);
+          recordDeploy(st.deploy);
           if (st.tab === 'deploy' && st.open) paintLogs();
         } else if (ev.type === 'client') {
           st.client = ev.client || st.client;
@@ -2160,8 +2241,131 @@
     scheduleSync(1500);
   }
 
+  /* ---------------- v1.0.0 F-03：部署时间线（localStorage 最近 60 条） ---------------- */
+  const DEPLOY_LOG_KEY = 'dcstudio.deployLog';
+  function deployLogAll() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(DEPLOY_LOG_KEY) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+  function recordDeploy(rep) {
+    if (!rep) return;
+    try {
+      const arr = deployLogAll();
+      const at = rep.at || Date.now();
+      const pid = st.projectId || projectId();
+      const last = arr[arr.length - 1];
+      if (last && last.projectId === pid && Math.abs((last.at || 0) - at) < 1500) return;
+      const failed = Array.isArray(rep.failed) ? rep.failed.length : (Number(rep.failed) || 0);
+      arr.push({
+        at, projectId: pid, ok: failed === 0,
+        written: rep.written || 0, skipped: rep.skipped || 0, removed: rep.removed || 0,
+        failed, backupDir: rep.backupDir || ''
+      });
+      while (arr.length > 60) arr.shift();
+      localStorage.setItem(DEPLOY_LOG_KEY, JSON.stringify(arr));
+    } catch (e) { /* ignore */ }
+  }
+  function deployTimelineDialog() {
+    const pid = projectId() || st.projectId || '';
+    const all = deployLogAll().slice().reverse();
+    const mine = pid ? all.filter((r) => !r.projectId || r.projectId === pid) : all;
+    DC.modal.open({
+      title: '部署时间线 · 最近 ' + mine.length + ' 条',
+      wide: true,
+      body: (body) => {
+        body.appendChild(DC.modal.hint('每次部署 / 同步写入都会记录时间、文件数、成败与备份目录；只保留本机最近 60 条。'));
+        const list = mine.length ? mine : all;
+        if (!list.length) {
+          body.appendChild(DC.ui && DC.ui.emptyState ? DC.ui.emptyState({ icon: 'run', title: '还没有部署记录', desc: '在运行测试面板点「部署当前项目」或开启实时同步后，这里会出现时间线。', compact: true }) : DC.modal.hint('还没有部署记录。'));
+          return;
+        }
+        const box = document.createElement('div');
+        box.className = 'rt-timeline';
+        list.forEach((r) => {
+          const row = document.createElement('div');
+          row.className = 'rt-tl-row ' + (r.ok ? 'ok' : 'bad');
+          const t = document.createElement('b');
+          t.textContent = new Date(r.at || 0).toLocaleString();
+          const s = document.createElement('span');
+          s.textContent = (r.ok ? '成功' : '有失败') + ' · 写入 ' + (r.written || 0) + ' · 跳过 ' + (r.skipped || 0) + ' · 删除 ' + (r.removed || 0) + (r.failed ? ' · 失败 ' + r.failed : '');
+          row.appendChild(t); row.appendChild(s);
+          if (r.backupDir && api && api.openPath) {
+            const b = document.createElement('button');
+            b.className = 'btn xs ghost';
+            b.textContent = '打开备份目录';
+            b.onclick = () => { try { api.openPath(r.backupDir); } catch (e) { /* ignore */ } };
+            row.appendChild(b);
+          }
+          box.appendChild(row);
+        });
+        body.appendChild(box);
+      }
+    });
+  }
+
+  /* ---------------- v1.0.0 F-03：环境体检卡 ---------------- */
+  async function healthDialog() {
+    if (!api) { toast('测试运行需要在桌面版使用', 'err'); return; }
+    let status = null;
+    try { status = await api.status(); } catch (e) { diag('runtime', '读取运行环境失败：' + errText(e), e); }
+    let cfg = null;
+    try { const pid = projectId(); if (pid && api.loadProject) cfg = await api.loadProject(pid); } catch (e) { /* ignore */ }
+    const sv = (status && status.server) || st.server || {};
+    const cv = (status && status.client) || st.client || {};
+    const pkgs = (status && status.packages) || st.packages || [];
+    const hasSrv = pkgs.some((p) => p && p.kind === 'server');
+    const hasCli = pkgs.some((p) => p && p.kind === 'client');
+    const proj = (DC.projects && DC.projects.active && DC.projects.active()) || S.project || null;
+    const syncMode = (proj && proj.settings && proj.settings.syncMode) || 'config+server';
+    const lastLog = deployLogAll().filter((r) => !projectId() || !r.projectId || r.projectId === projectId()).slice(-1)[0];
+    const rows = [
+      { k: '运行库', v: (status && status.root) || st.root || '未初始化', ok: !!((status && status.root) || st.root), hint: '用内置运行库或导入服务端/客户端 ZIP' },
+      { k: '服务端包', v: hasSrv ? '已导入' : '缺少', ok: hasSrv, hint: '运行测试需要导入服务端 ZIP 或使用完整版内置包' },
+      { k: '客户端包', v: hasCli ? '已导入' : '缺少', ok: hasCli, hint: '需要导入客户端 ZIP 才能直启客户端' },
+      { k: '服务端进程', v: sv.running ? (sv.ready ? '运行中（就绪）' : '启动中') : '未启动', ok: true, hint: sv.port ? ('端口 ' + sv.port) : '启动后自动分配 25565–25600 空闲端口' },
+      { k: '客户端绑定', v: (cv.launcher || cv.launcherName) ? String(cv.launcherName || cv.launcher) : (cv.watching ? '监听游戏日志' : '未绑定启动器'), ok: true, hint: '可在运行面板「客户端」卡片绑定 PCL / HMCL / 自定义启动器' },
+      { k: '同步模式', v: syncMode, ok: syncMode !== 'off', hint: '项目设置里可改：写项目配置 / 镜像共享服务端 / 关闭' },
+      { k: '最近部署', v: lastLog ? (new Date(lastLog.at).toLocaleString() + (lastLog.ok ? ' · 成功' : ' · 有失败')) : '尚无记录', ok: !!lastLog, hint: '查看部署时间线了解每次写入明细与备份目录' }
+    ];
+    DC.modal.open({
+      title: '环境体检 · ' + ((proj && proj.name) || '未打开项目'),
+      wide: true,
+      body: (body) => {
+        const bad = rows.filter((r) => !r.ok).length;
+        body.appendChild(DC.modal.hint(bad ? ('发现 ' + bad + ' 项需要处理，按右侧提示补齐即可；其余项目正常。') : '环境完整，可以直接部署并启动测试。'));
+        const grid = document.createElement('div');
+        grid.className = 'rt-health';
+        rows.forEach((r) => {
+          const c = document.createElement('div');
+          c.className = 'rt-health-card ' + (r.ok ? 'ok' : 'bad');
+          const k = document.createElement('span');
+          k.textContent = r.k;
+          const v = document.createElement('b');
+          v.textContent = String(r.v);
+          const hnt = document.createElement('small');
+          hnt.textContent = r.hint;
+          c.appendChild(k); c.appendChild(v); c.appendChild(hnt);
+          grid.appendChild(c);
+        });
+        body.appendChild(grid);
+      },
+      footer: (foot) => {
+        const r = document.createElement('button');
+        r.className = 'btn sm'; r.textContent = '部署时间线…';
+        r.onclick = () => { DC.modal.close(); setTimeout(deployTimelineDialog, 40); };
+        const g = document.createElement('button');
+        g.className = 'btn sm'; g.textContent = '刷新';
+        g.onclick = () => { DC.modal.close(); setTimeout(healthDialog, 40); };
+        foot.appendChild(r); foot.appendChild(g);
+      }
+    });
+  }
+
   DC.runtime = {
     init, open, close, toggle, refresh,
+    healthDialog, deployTimelineDialog, deployLogAll, recordDeploy,
     deploy: deployNow,
     scheduleSync,
     isOpen: () => st.open,

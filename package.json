@@ -1,6 +1,6 @@
 {
   "name": "dragoncore-studio",
-  "version": "0.1.0-beta",
+  "version": "1.0.0",
   "description": "DragonCore UI Studio — 龙核UI编辑器，Minecraft DragonCore 界面可视化编辑器",
   "main": "main.js",
   "author": "DragonCore UI Studio",
@@ -8,14 +8,16 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron . --enable-logging",
-    "test": "node tests/zip-util.test.js && node tests/main.test.js && node tests/build.test.js && node tests/project-persistence.test.js && node tests/runtime.test.js && electron tests/run-electron.js",
+    "test": "node tests/zip-util.test.js && node tests/main.test.js && node tests/build.test.js && node tests/project-persistence.test.js && node tests/runtime.test.js && electron tests/run-electron.js && electron tests/v1-check.js",
     "test:ui": "electron tests/run-electron.js",
     "test:zip": "node tests/zip-util.test.js",
     "test:runtime": "node tests/runtime.test.js",
     "check": "node tests/check-syntax.js",
     "pack": "node build/pack.js",
     "zip": "node build/make-zip.js",
-    "release": "node build/pack.js && node build/make-zip.js --slim && node build/make-zip.js --full"
+    "release": "node build/pack.js && node build/make-zip.js --slim && node build/make-zip.js --full",
+    "audit:ui": "electron tests/ui-audit.js",
+    "test:v1": "electron tests/v1-check.js"
   },
   "devDependencies": {
     "electron": "^33.2.0",

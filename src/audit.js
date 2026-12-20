@@ -258,9 +258,33 @@
             const row = document.createElement('div');
             row.className = 'jg-edge ' + (it.level === 'err' ? 'dead' : 'orphan');
             row.innerHTML = '<b>' + escHtml(it.doc) + '</b> <span class="jg-where">' + escHtml(it.msg) + '</span>';
+            if (it.level === 'err') row.dataset.level = 'err';
             row.onclick = () => {
               const hit = docs.find((d) => d.name === it.doc);
-              if (hit) DC.findReplace.jumpTo({ doc: hit, comp: null });
+              if (!hit) return;
+              /* v1.0.0：从问题文案里的「组件名 / 槽位名」定位到具体组件，找不到再退回界面 */
+              let target = null;
+              String(it.msg || '').replace(/「([^」]+)」/g, (m, n) => {
+                if (target) return m;
+                const c = (hit.comps || []).find((x) => x && (x.name === n || (x.p && x.p.identifier === n)));
+                if (c) target = c;
+                return m;
+              });
+              if (!target) { DC.findReplace.jumpTo({ doc: hit, comp: null }); return; }
+              if (DC.modal && DC.modal.close) DC.modal.close();
+              if (DC.workspaces) DC.workspaces.show('design', false);
+              DC.S.sel = [target.id];
+              DC.render.draw();
+              DC.layers.render();
+              DC.inspector.render();
+              if (DC.app && DC.app.updateStatus) DC.app.updateStatus();
+              const rowEl = document.querySelector('#layer-list .layer[data-id="' + target.id + '"]');
+              if (rowEl && rowEl.scrollIntoView) rowEl.scrollIntoView({ block: 'center' });
+              setTimeout(() => {
+                const node = document.querySelector('.comp[data-id="' + target.id + '"]');
+                if (node) { node.classList.add('flash-hit'); setTimeout(() => { try { node.classList.remove('flash-hit'); } catch (e) { /* ignore */ } }, 1000); }
+              }, 120);
+              DC.toast('已定位到「' + target.name + '」', 'ok');
             };
             box.appendChild(row);
           });
@@ -297,6 +321,13 @@
           });
           if (r && r.ok) DC.toast('已保存：' + r.path, 'ok');
         }));
+        foot.appendChild(btn2('自动修复可确定项', async () => {
+          const r = autoFixAll();
+          if (!r.count) { DC.toast('没有可自动修复的问题', 'ok'); return; }
+          DC.modal.close();
+          DC.toast('已自动修复 ' + r.count + ' 项（Ctrl+Z 可整体撤销）', 'ok');
+          setTimeout(() => { try { releaseWizard(); } catch (e) { /* ignore */ } }, 80);
+        }));
         foot.appendChild(btn2('跳转关系图…', () => jumpGraphDialog()));
         foot.appendChild(btn2('关闭', 'ghost', () => DC.modal.close()));
       }
@@ -311,5 +342,96 @@
     return b;
   }
 
-  DC.audit = { scanJumpGraph, jumpGraphDialog, scanPapi, releaseWizard };
+  /* v1.0.0 F-02 自动修复可确定的静态问题：数值夹取、去扩展名、非法颜色码清理；一次事务、可撤销 */
+  function autoFixAll() {
+    const docs = store.docList();
+    const fixes = [];
+    if (!docs.length) return { count: 0, fixes };
+    const stripExt = (v) => String(v).trim().replace(/\.ya?ml$/i, '');
+    const cleanCodes = (v) => String(v)
+      .replace(/§#(?![0-9a-fA-F]{6})[0-9a-fA-F]*/g, '')
+      .replace(/[§&][^0-9a-fk-orA-F#§]/gi, '');
+    const hasBadCode = (v) => !!(DC.colorCodes && DC.colorCodes.invalidCodes && DC.colorCodes.invalidCodes(v).length);
+    store.transaction(() => {
+      docs.forEach((d) => {
+        if (!d) return;
+        const props = d.props || (d.props = {});
+        const pv = parseFloat(props.priority);
+        if (props.priority !== undefined && props.priority !== '' && Number.isFinite(pv) && (!Number.isInteger(pv) || pv < 1 || pv > 5)) {
+          const nv = Math.max(1, Math.min(5, Math.round(pv)));
+          fixes.push(d.name + '：priority ' + props.priority + ' → ' + nv);
+          props.priority = nv;
+        }
+        const sz = parseFloat(props.currentItemSize);
+        if (Number.isFinite(sz) && sz > 50) {
+          fixes.push(d.name + '：currentItemSize ' + sz + ' → 50');
+          props.currentItemSize = 50;
+        }
+        if (Array.isArray(d.imports)) {
+          d.imports = d.imports.map((v) => {
+            if (/\.ya?ml$/i.test(String(v || '').trim())) { fixes.push(d.name + '：import「' + v + '」去掉扩展名'); return stripExt(v); }
+            return v;
+          });
+        }
+        if (Array.isArray(d.hideHud)) {
+          d.hideHud = d.hideHud.map((v) => {
+            if (/\.ya?ml$/i.test(String(v || '').trim())) { fixes.push(d.name + '：hideHud「' + v + '」去掉扩展名'); return stripExt(v); }
+            return v;
+          });
+        }
+        (d.comps || []).forEach((c) => {
+          if (!c || !c.p) return;
+          if ((c.type === 'import' || c.type === 'embed') && /\.ya?ml$/i.test(String(c.p.src || '').trim())) {
+            fixes.push(d.name + '「' + c.name + '」：src 去掉扩展名');
+            c.p.src = stripExt(c.p.src);
+          }
+          ['X', 'Y'].forEach((axis) => {
+            const mk = 'minDistance' + axis, xk = 'maxDistance' + axis, ck = 'distance' + axis;
+            const min = parseFloat(c.p[mk]), cur = parseFloat(c.p[ck]);
+            let max = parseFloat(c.p[xk]);
+            if (Number.isFinite(min) && Number.isFinite(max) && min > max) {
+              c.p[xk] = Math.round(min);
+              fixes.push(d.name + '「' + c.name + '」：' + xk + ' ' + max + ' → ' + Math.round(min));
+              max = min;
+            }
+            if (!Number.isFinite(cur)) return;
+            let nv = cur;
+            if (Number.isFinite(min) && nv < min) nv = min;
+            if (Number.isFinite(max) && nv > max) nv = max;
+            if (nv !== cur) {
+              const val = Math.round(nv);
+              fixes.push(d.name + '「' + c.name + '」：' + ck + ' ' + cur + ' → ' + val);
+              c.p[ck] = val;
+            }
+          });
+          if (Array.isArray(c.p.texts)) {
+            c.p.texts = c.p.texts.map((t) => {
+              if (typeof t === 'string' && hasBadCode(t)) {
+                const nt = cleanCodes(t);
+                if (nt !== t) fixes.push(d.name + '「' + c.name + '」：清理非法颜色码');
+                return nt;
+              }
+              return t;
+            });
+          }
+          if (typeof c.p.text === 'string' && hasBadCode(c.p.text)) {
+            const nt = cleanCodes(c.p.text);
+            if (nt !== c.p.text) { fixes.push(d.name + '「' + c.name + '」：清理非法颜色码'); c.p.text = nt; }
+          }
+          if (c.p.tip && typeof c.p.tip === 'object' && typeof c.p.tip.text === 'string' && hasBadCode(c.p.tip.text)) {
+            const nt = cleanCodes(c.p.tip.text);
+            if (nt !== c.p.tip.text) { fixes.push(d.name + '「' + c.name + '」：清理 tip 非法颜色码'); c.p.tip.text = nt; }
+          }
+        });
+      });
+    }, fixes.length ? ('自动修复 ' + fixes.length + ' 项') : '自动修复检查');
+    if (fixes.length) {
+      try { DC.store.invalidateDocPool(); } catch (e) { /* ignore */ }
+      if (DC.app && DC.app.refreshAll) DC.app.refreshAll();
+      if (DC.autosave) DC.autosave();
+    }
+    return { count: fixes.length, fixes };
+  }
+
+  DC.audit = { scanJumpGraph, jumpGraphDialog, scanPapi, releaseWizard, autoFixAll };
 })();

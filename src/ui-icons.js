@@ -36,7 +36,16 @@
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/>',
     key: '<circle cx="8" cy="15" r="3"/><path d="m10.5 13 9-9M16 7l2 2M14 9l2 2"/>',
-    spark: '<path d="m12 3 1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6Z"/><path d="M19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7Z"/>'
+    spark: '<path d="m12 3 1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6Z"/><path d="M19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7Z"/>',
+    copy: '<rect x="8.5" y="8.5" width="12" height="12" rx="2"/><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+    trash: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 12.5a1.5 1.5 0 0 0 1.5 1.4h6a1.5 1.5 0 0 0 1.5-1.4L17.5 7"/><path d="M10 11v6M14 11v6"/>',
+    history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 4v4.5H8"/><path d="M12 7.5V12l3 2"/>',
+    view: '<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.7"/>',
+    anchor: '<circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21M5 12H2.5a9.5 9.5 0 0 0 19 0H19"/>',
+    layout: '<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9.5h17M9.5 9.5V20"/>',
+    filter: '<path d="M4 5h16l-6.2 7.3V19l-3.6-1.8v-4.9Z"/>',
+    refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>',
+    star: '<path d="m12 3.6 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.8 1-5.9L3.5 9.8l5.9-.8Z"/>'
   };
 
   function svg(name, cls) {
@@ -60,7 +69,15 @@
     });
   }
 
-  window.DCIcons = { svg, node, apply, names: Object.keys(P) };
+  /* v1.0.0 工厂：JS 里拼图标统一走 DC.icon(name, size)，避免各处手写字符或内联 SVG */
+  function icon(name, size) {
+    const s = document.createElement('span');
+    s.className = 'ui-ico-factory';
+    s.innerHTML = svg(name, size ? 'ico-' + size : '');
+    return s.firstChild;
+  }
+
+  window.DCIcons = { svg, node, apply, icon, names: Object.keys(P) };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => apply());
   else setTimeout(() => apply(), 0);
 })();

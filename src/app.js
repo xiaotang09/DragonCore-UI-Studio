@@ -16,6 +16,7 @@
 
   /* ---------------- Toast ---------------- */
   DC.toast = function (msg, kind) {
+    if (DC.ui && DC.ui.toast) { DC.ui.toast(msg, kind); return; }
     const root = $('toast-root');
     const t = document.createElement('div');
     t.className = 'toast ' + (kind || '');
@@ -581,6 +582,7 @@
     updateStatus();
     if (DC.launcher) DC.launcher.refreshSaveState();
     if (DC.workspaces) DC.workspaces.refresh();
+    if (DC.selbar) DC.selbar.refresh();
   }
   function refreshCanvas() {
     R.draw();
@@ -588,6 +590,7 @@
     DC.layers.render();
     renderDocTabs();
     updateStatus();
+    if (DC.selbar) DC.selbar.refresh();
   }
 
   function syncDocSelect() {
@@ -893,7 +896,7 @@
     DC.toast('预览 · ' + c.name + '：' + parts.join(' ｜ '), 'ok');
   }
 
-  DC.app = { refreshAll, refreshCanvas, updateStatus, syncDocSelect, updateDocbar, openThemeMenu, applyTheme, cycleTheme, markSearchHit, clearSearchHit, openSlotCfgEditor, renderSlotCfg, renderAssets, groupSelection, ungroupSelection, fitGroup, copyStyle, pasteStyle, saveAsMaster, insertMasterById, openMasterLibrary, updateMasterFromSelection, detachMaster, previewActionHint, atlasSlicerDialog, keymapInfo: () => ({ defs: KEYDEFS, map: keymapGet() }) };
+  DC.app = { refreshAll, refreshCanvas, updateStatus, syncDocSelect, updateDocbar, openThemeMenu, applyTheme, cycleTheme, markSearchHit, clearSearchHit, openSlotCfgEditor, renderSlotCfg, renderAssets, groupSelection, ungroupSelection, fitGroup, copyStyle, pasteStyle, saveAsMaster, insertMasterById, openMasterLibrary, updateMasterFromSelection, detachMaster, previewActionHint, atlasSlicerDialog, keymapInfo: () => ({ defs: KEYDEFS, map: keymapGet() }), backupAll: backupAllProjects };
 
   /* ---------------- 组件库 ---------------- */
   const BASIC_TYPES = ['texture', 'label', 'slot', 'textbox', 'entity', 'hit'];
@@ -909,15 +912,45 @@
     it.dataset.tip = `<b>${t.name}</b> · <code>${t.yml || '编辑器专用'}</code>\n${t.desc || ''}\n点击添加，或直接拖到画布上指定位置`;
     it.onclick = () => {
       const d = store.doc();
+      if (!d) { DC.toast('先新建或打开一个界面', 'err'); return null; }
       const cx = Math.round(d.canvas.w / 2 - (t.def.width || 20) / 2);
       const cy = Math.round(d.canvas.h / 2 - (t.def.height || 20) / 2);
-      store.addComp(k, { x: cx, y: cy });
+      const created = store.addComp(k, { x: cx, y: cy });
       DC.app.refreshAll();
+      return created;
     };
     it.addEventListener('dragstart', (e) => {
       e.dataTransfer.setData('text/dc-type', k);
       e.dataTransfer.effectAllowed = 'copy';
     });
+    /* v1.0.0 卡片快捷动作：hover 出现「直接添加 / 添加并收藏」 */
+    const quick = document.createElement('div');
+    quick.className = 'ci-quick';
+    const svg = (n) => (window.DCIcons && window.DCIcons.svg ? window.DCIcons.svg(n) : '');
+    const mkQuick = (name, title, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ci-quick-btn';
+      b.title = title;
+      b.setAttribute('aria-label', title + '：' + t.name);
+      b.innerHTML = svg(name);
+      b.onclick = (e) => { e.stopPropagation(); fn(e); };
+      quick.appendChild(b);
+      return b;
+    };
+    mkQuick('plus', '直接添加到画布中央', () => { it.onclick(); });
+    mkQuick('star', '添加并收藏为组件', async () => {
+      try { await DC.require('favorites'); } catch (e) { DC.toast('收藏模块加载失败：' + e.message, 'err'); return; }
+      if (!DC.favorites || !DC.favorites.saveSelected) return;
+      const created = it.onclick();
+      if (!created) return;
+      const prev = S.sel.slice();
+      S.sel = [created.id];
+      const nm = await DC.inputDialog({ title: '收藏为组件', label: '收藏名', value: t.name + ' 预设' });
+      if (nm && nm.trim()) await DC.favorites.saveSelected(nm.trim());
+      if (!nm) { S.sel = prev; DC.app.refreshAll(); }
+    });
+    it.appendChild(quick);
     return it;
   }
 
@@ -1211,12 +1244,21 @@
     paintPicked();
 
     if (!list.length) {
-      const e = document.createElement('div');
-      e.className = 'asset-empty';
-      e.textContent = q
-        ? '没有匹配「' + assetQuery + '」的素材'
-        : '还没有素材。点「导入素材」或把 PNG / TTF 拖进来。';
-      grid.appendChild(e);
+      if (DC.ui && DC.ui.emptyState) {
+        grid.appendChild(DC.ui.emptyState({
+          icon: 'assets',
+          title: q ? '没有匹配「' + assetQuery + '」的素材' : '还没有项目素材',
+          desc: q ? '换个关键词，或清空搜索查看全部素材。' : '点「导入素材」或把 PNG / TTF 拖进来，也可以从材质包补缺。',
+          compact: true
+        }));
+      } else {
+        const e = document.createElement('div');
+        e.className = 'asset-empty';
+        e.textContent = q
+          ? '没有匹配「' + assetQuery + '」的素材'
+          : '还没有素材。点「导入素材」或把 PNG / TTF 拖进来。';
+        grid.appendChild(e);
+      }
       return;
     }
 
@@ -1269,6 +1311,10 @@
 
       it.appendChild(thumb);
       it.appendChild(nm);
+      const dim = document.createElement('span');
+      dim.className = 'asset-dim';
+      dim.textContent = a.font ? '字体' : (a.w && a.h ? a.w + '×' + a.h : '图片');
+      it.appendChild(dim);
       it.appendChild(del);
 
       if (used) {
@@ -2246,7 +2292,7 @@
         return;
       }
       if (hitKey(e, 'settings')) { e.preventDefault(); if (DC.settings) DC.settings.open(); return; }
-      if (hitKey(e, 'cmdk')) { e.preventDefault(); openCmdk(); return; }
+      if (hitKey(e, 'cmdk')) { e.preventDefault(); if (DC.cmdk) DC.cmdk.open(); return; }
       if (hitKey(e, 'find')) { e.preventDefault(); if (DC.findReplace) DC.findReplace.open(); return; }
       if (mod && e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); if (DC.app.focusMode) DC.app.focusMode(); return; }
       if (mod && e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); copyStyle(); return; }
@@ -2456,7 +2502,10 @@
     $('btn-import').onclick = () => DC.io.importDialog();
     $('btn-export').onclick = () => DC.io.exportDialog();
     const bm = $('btn-mockup');
-    if (bm) bm.onclick = () => DC.mockup.exportDialog();
+    if (bm) bm.onclick = async () => {
+      try { await DC.require('mockup'); DC.mockup.exportDialog(); }
+      catch (e) { DC.toast('白模模块加载失败：' + e.message, 'err'); }
+    };
     $('btn-zip').onclick = () => DC.io.exportZip();
     const bp = $('btn-project');
     if (bp) bp.onclick = () => DC.launcher.showProject();
@@ -2469,9 +2518,18 @@
     const bvars = $('btn-vars');
     if (bvars) bvars.onclick = () => { if (DC.vars) DC.vars.managerDialog(); };
     const bfav = $('btn-favorites');
-    if (bfav) bfav.onclick = () => { if (DC.favorites) DC.favorites.managerDialog(); };
+    if (bfav) bfav.onclick = async () => {
+      try { await DC.require('favorites'); if (DC.favorites) DC.favorites.managerDialog(); }
+      catch (e) { DC.toast('收藏模块加载失败：' + e.message, 'err'); }
+    };
     const buitpl = $('btn-uitpl');
     if (buitpl) buitpl.onclick = () => { if (DC.uiTpl) DC.uiTpl.uiTplDialog(); };
+    const mres = $('btn-multires');
+    if (mres) mres.onclick = () => { if (DC.exportPreview) DC.exportPreview.multiResDialog(); };
+    const adoc = $('btn-asset-doctor');
+    if (adoc) adoc.onclick = () => { if (DC.assetDoctor) DC.assetDoctor.openDialog(); };
+    const phtml = $('btn-preview-html');
+    if (phtml) phtml.onclick = () => { if (DC.exportPreview) DC.exportPreview.exportDialog(); };
     const simBtn = $('btn-sim');
     if (simBtn && DC.runtime) simBtn.onclick = () => DC.runtime.toggle();
     $('btn-code').onclick = () => DC.io.openCodeDialog();
@@ -2782,7 +2840,7 @@
         items.push({ label: '粘贴样式', hint: 'Ctrl+Shift+V', act: pasteStyle });
         items.push({ label: '复制动画', hint: '取选中组件的关键帧动画', act: () => { if (DC.anim) DC.anim.copyAnim(); } });
         items.push({ label: '粘贴动画', hint: '贴到选中组件（可多选）', act: () => { if (DC.anim) DC.anim.pasteAnim(); } });
-        items.push({ label: '存选中为收藏…', hint: '簇16 组件收藏夹', act: () => { if (DC.favorites) DC.favorites.saveSelectedDialog(); } });
+        items.push({ label: '存选中为收藏…', hint: '簇16 组件收藏夹', act: () => { DC.require('favorites').then(() => { if (DC.favorites) DC.favorites.saveSelectedDialog(); }).catch((e) => DC.toast('收藏模块加载失败：' + e.message, 'err')); } });
         items.push({ label: '当前界面存为模板…', hint: '簇16 界面模板库', act: () => { if (DC.uiTpl) DC.uiTpl.saveCurrentAsDialog(); } });
         items.push({ label: '保存为组件母版…', act: saveAsMaster });
         items.push({ label: '母版库 / 插入母版…', act: openMasterLibrary });
@@ -3075,147 +3133,7 @@
   }
 
   /* ---------------- 命令面板（Ctrl+K） ---------------- */
-  let cmdkEl = null;
-  let cmdkReturnFocus = null;
-  function cmdkCommands() {
-    const list = [];
-    const add = (label, keys, run, keyText) => list.push({ label, keys, run, keyText: keyText || '' });
-    const click = (id) => { const el = $(id); if (el) el.click(); };
-    add('保存当前项目', 'save', () => { if (DC.saveNow) DC.saveNow(); else if (DC.autosave) DC.autosave(); });
-    add('撤销', 'undo', () => { if (store.undo()) DC.app.refreshAll(); }, 'Ctrl+Z');
-    add('重做', 'redo', () => { if (store.redo()) DC.app.refreshAll(); }, 'Ctrl+Y');
-    add('复制选中组件', 'duplicate copy', () => { store.duplicate(S.sel); DC.app.refreshAll(); }, 'Ctrl+D');
-    add('复制样式', 'style copy', () => copyStyle(), 'Ctrl+Shift+C');
-    add('粘贴样式', 'style paste', () => pasteStyle(), 'Ctrl+Shift+V');
-    add('保存为组件母版', 'master', () => saveAsMaster());
-    add('打开母版库 / 插入母版', 'master library', () => openMasterLibrary());
-    add('断开母版实例', 'master detach', () => detachMaster());
-    add('删除选中组件', 'delete', () => { if (S.sel.length) { store.removeComps(S.sel); DC.app.refreshAll(); } }, 'Del');
-    add('全选', 'select all', () => { S.sel = store.comps().filter((c) => !c.frozen).map((c) => c.id); R.refreshSelection(); DC.app.refreshAll(); }, 'Ctrl+A');
-    add('打组', 'group', () => DC.app.groupSelection(), 'Ctrl+G');
-    add('解组', 'ungroup', () => DC.app.ungroupSelection());
-    add('阵列工作台', 'array 阵列', () => DC.ops.openArrayWorkbench());
-    add('适应画布', 'fit zoom', () => click('btn-zoom-fit'));
-    add('切换吸附', 'snap', () => {
-      S.snap = !S.snap;
-      const c = $('chk-snap'); if (c) c.checked = S.snap;
-      if (DC.prefs) DC.prefs.set('snap', S.snap);
-      DC.toast('吸附已' + (S.snap ? '开启' : '关闭'), 'ok');
-    });
-    add('切换网格', 'grid', () => {
-      S.grid = !S.grid;
-      const c = $('chk-grid'); if (c) c.checked = S.grid;
-      if (DC.prefs) DC.prefs.set('grid', S.grid);
-      R.draw();
-    });
-    add('专注模式（收起/展开侧栏）', 'focus', () => { if (DC.app.focusMode) DC.app.focusMode(); }, 'Ctrl+Shift+F');
-    add('打开测试运行', 'sim f5 runtime', () => click('btn-sim'), 'F5');
-    add('导出 YML', 'export yml', () => click('btn-export'));
-    add('打包导出', 'zip export', () => click('btn-zip'));
-    add('导出白模', 'mockup ai', () => click('btn-mockup'));
-    add('发布检查', 'release audit check', () => { if (DC.audit) DC.audit.releaseWizard(); });
-    add('跳转关系图', 'jump graph links', () => { if (DC.audit) DC.audit.jumpGraphDialog(); });
-    add('变量与引用管理器', 'variables refs manager', () => { if (DC.vars) DC.vars.managerDialog(); });
-    add('组件收藏夹', 'favorites components', () => { if (DC.favorites) DC.favorites.managerDialog(); });
-    add('界面模板库', 'ui templates library', () => { if (DC.uiTpl) DC.uiTpl.uiTplDialog(); });
-    add('备份全部项目', 'backup export all', () => backupAllProjects());
-    add('批量操作中心', 'batch', () => click('btn-batch'), 'Ctrl+B');
-    add('项目设置', 'project settings', () => click('btn-project'));
-    add('打开设置', 'settings', () => click('btn-settings'), 'Ctrl+,');
-    add('检查更新', 'update version', () => { if (DC.update) DC.update.check(); });
-    add('切换主题', 'theme', () => { if (DC.app.cycleTheme) DC.app.cycleTheme(); });
-    add('操作历史', 'history undo', () => click('btn-history'));
-    add('帮助与语法速查', 'help wiki', () => { if (DC.help) DC.help.toggle(); }, 'F1 / ?');
-    add('官方界面规则', 'official rules 官方规则', () => { if (DC.help) DC.help.open('rules'); });
-    add('新建配置文件', 'new config', () => click('btn-new'), 'Ctrl+N');
-    add('返回项目中心', 'project center', () => { if (DC.launcher && DC.launcher.showLauncher) DC.launcher.showLauncher(); });
-    Object.keys(schema.TYPES).forEach((k) => {
-      const t = schema.TYPES[k];
-      add('添加' + t.name, 'add ' + k + ' ' + (t.tag || ''), () => {
-        const d = store.doc();
-        if (!d) return;
-        const w = (t.def && t.def.width) || 20, h = (t.def && t.def.height) || 20;
-        store.addComp(k, { x: Math.round(d.canvas.w / 2 - w / 2), y: Math.round(d.canvas.h / 2 - h / 2) });
-        DC.app.refreshAll();
-      });
-    });
-    return list;
-  }
 
-  function openCmdk() {
-    if (!cmdkEl) cmdkReturnFocus = document.activeElement;
-    if (cmdkEl) { cmdkEl.remove(); cmdkEl = null; }
-    const wrap = document.createElement('div');
-    wrap.className = 'cmdk-root';
-    wrap.setAttribute('role', 'dialog');
-    wrap.setAttribute('aria-modal', 'true');
-    wrap.setAttribute('aria-label', '命令搜索');
-    wrap.innerHTML = '<div class="cmdk-box"><input class="cmdk-inp" placeholder="输入命令：添加组件 / 导出 / 模拟 / 阵列…"><div class="cmdk-list"></div><div class="cmdk-foot">↑↓ 选择 · Enter 执行 · Esc 关闭 · Ctrl+K 随时打开</div></div>';
-    document.body.appendChild(wrap);
-    cmdkEl = wrap;
-    const inp = wrap.querySelector('.cmdk-inp');
-    const list = wrap.querySelector('.cmdk-list');
-    let items = [], idx = 0;
-    const close = () => {
-      if (cmdkEl) { cmdkEl.remove(); cmdkEl = null; }
-      if (cmdkReturnFocus && cmdkReturnFocus.isConnected && cmdkReturnFocus.focus) cmdkReturnFocus.focus();
-      cmdkReturnFocus = null;
-    };
-    wrap.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
-      if (e.key !== 'Tab') return;
-      const focusable = Array.from(wrap.querySelectorAll('input, button, [tabindex]:not([tabindex="-1"])')).filter((node) => !node.disabled);
-      const first = focusable[0], last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    });
-    const paintSel = () => {
-      Array.prototype.forEach.call(list.children, (row, i) => {
-        row.classList.toggle('on', i === idx);
-        if (i === idx && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
-      });
-    };
-    const run = (i) => {
-      const c = items[i];
-      close();
-      if (c) setTimeout(() => { try { c.run(); } catch (e) { DC.toast('执行失败：' + e.message, 'err'); } }, 20);
-    };
-    const build = () => {
-      const q = inp.value.trim().toLowerCase();
-      items = cmdkCommands().filter((c) => !q || (c.label + ' ' + c.keys).toLowerCase().indexOf(q) >= 0).slice(0, 40);
-      idx = Math.max(0, Math.min(idx, items.length - 1));
-      list.innerHTML = '';
-      if (!items.length) { list.innerHTML = '<div class="cmdk-empty">没有匹配的命令</div>'; return; }
-      items.forEach((c, i) => {
-        const row = document.createElement('div');
-        row.className = 'cmdk-item' + (i === idx ? ' on' : '');
-        const nm = document.createElement('span');
-        nm.className = 'cmdk-name';
-        nm.textContent = c.label;
-        row.appendChild(nm);
-        if (c.keyText) {
-          const kb = document.createElement('span');
-          kb.className = 'cmdk-key';
-          kb.textContent = c.keyText;
-          row.appendChild(kb);
-        }
-        row.onmouseenter = () => { idx = i; paintSel(); };
-        row.onclick = () => run(i);
-        list.appendChild(row);
-      });
-    };
-    inp.addEventListener('input', () => { idx = 0; build(); });
-    inp.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); close(); }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); if (items.length) { idx = (idx + 1) % items.length; paintSel(); } }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); if (items.length) { idx = (idx - 1 + items.length) % items.length; paintSel(); } }
-      else if (e.key === 'Enter') { e.preventDefault(); run(idx); }
-    });
-    wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) close(); });
-    build();
-    setTimeout(() => { try { inp.focus(); } catch (e) { /* ignore */ } }, 20);
-  }
-  DC.cmdk = { open: openCmdk };
 
   /* ---------------- 版本检查（可选远程清单） ---------------- */
   function verParts(v) { return String(v || '').replace(/^v/i, '').split(/[.\-+]/).map((n) => parseInt(n, 10) || 0); }
@@ -3377,6 +3295,14 @@
     const fr = $('fold-r');
     if (fr) fr.onclick = () => toggle('r');
     DC.app.toggleFold = toggle;
+    /* v1.0.0：设置页「恢复默认布局」调用 */
+    DC.app.resetLayout = () => {
+      layoutState = { lw: 232, rw: 306, fl: false, fr: false };
+      applyLayout();
+      paintTabs();
+      saveLayout();
+      try { window.dispatchEvent(new Event('resize')); } catch (e) { /* ignore */ }
+    };
     DC.app.focusMode = () => {
       const bothOpen = !layoutState.fl && !layoutState.fr;
       if (bothOpen) {
@@ -3390,6 +3316,8 @@
   }
 
   function boot() {
+    if (DC.ui && DC.ui.init) { try { DC.ui.init(); } catch (e) { diag('ui', '工具条浮层初始化失败', e); } }
+    if (DC.diag && DC.diag.mark) DC.diag.mark('boot:start');
     S.zoom = 1;
     S.grid = DC.prefs ? !!DC.prefs.get('grid') : true;
     S.snap = DC.prefs ? !!DC.prefs.get('snap') : true;
@@ -3443,6 +3371,7 @@
     renderSlotCfg();
 
     DC.projects.init().then(async () => {
+      if (DC.diag && DC.diag.mark) DC.diag.mark('boot:projects');
       // 申请持久化存储，避免浏览器在磁盘压力下清理 IndexedDB
       try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); }
       catch (e) { diag('storage', '申请持久化存储失败，IndexedDB 仍可正常使用', e); }
@@ -3472,6 +3401,7 @@
       renderSlotCfg();
       DC.app.syncDocSelect();
       DC.app.refreshAll();
+      if (DC.diag && DC.diag.mark) DC.diag.mark('boot:ready');
       setTimeout(() => { try { $('btn-zoom-fit').click(); } catch (e) {} }, 80);
 
       /* 首次使用引导 / 异常退出提示 */

@@ -543,8 +543,11 @@
     el.stage.style.transform = `scale(${S.zoom * gui})`;
     el.holder.style.width = frameW() * S.zoom + 'px';
     el.holder.style.height = frameH() * S.zoom + 'px';
+    const zp = Math.round(S.zoom * gui * 100) + '%';
     const zl = $('zoom-label');
-    if (zl) zl.textContent = Math.round(S.zoom * gui * 100) + '%';
+    if (zl) zl.textContent = zp;
+    const sz = $('st-zoom');
+    if (sz) { sz.textContent = zp; sz.title = '画布缩放 ' + zp + '：点击选择比例（Ctrl+0 适应窗口）'; }
   }
 
   /* C9 缩放到选中：放大并居中到选区整体包围盒 */
@@ -934,18 +937,20 @@
       : '';
     refreshIssueBadge(c, rec);
 
+    /* v1.0.0 增量写入：样式值与上次相同就跳过 DOM 赋值（大项目拖拽/选中重绘更快） */
+    const cache = rec.vcache || (rec.vcache = Object.create(null));
     const st = rec.root.style;
-    st.left = L.left + 'px';
-    st.top = L.top + 'px';
-    st.width = L.dw + 'px';
-    st.height = L.dh + 'px';
-    st.zIndex = '';
+    const setV = (obj, key, val) => { if (cache[key] !== val) { cache[key] = val; obj[key] = val; } };
+    setV(st, 'left', L.left + 'px');
+    setV(st, 'top', L.top + 'px');
+    setV(st, 'width', L.dw + 'px');
+    setV(st, 'height', L.dh + 'px');
     const num = (k, fb) => (ov && ov[k] !== undefined ? ov[k] : evalNum(p[k], 0, fb));
     const alpha = num('alpha', 1);
-    st.opacity = Number.isFinite(alpha) ? String(Math.max(0, Math.min(1, alpha))) : '1';
+    setV(st, 'opacity', Number.isFinite(alpha) ? String(Math.max(0, Math.min(1, alpha))) : '1');
 
-    rec.inner.style.width = L.w + 'px';
-    rec.inner.style.height = L.h + 'px';
+    setV(rec.inner.style, 'width', L.w + 'px');
+    setV(rec.inner.style, 'height', L.h + 'px');
 
     /* f* 属性只影响绘制，不改变点击范围；scale 参与布局，fscale 只做视觉倍率 */
     let fs = num('fscale', 1);
@@ -957,12 +962,13 @@
     if (fx || fy) tf += `translate(${fx}px,${fy}px) `;
     if (frx || fry || frz) tf += `rotateX(${frx}deg) rotateY(${fry}deg) rotateZ(${frz}deg) `;
     if (total !== 1) tf += `scale(${total})`;
-    rec.inner.style.transform = tf;
-    st.perspective = (frx || fry) ? '800px' : '';
+    setV(rec.inner.style, 'transform', tf);
+    setV(st, 'perspective', (frx || fry) ? '800px' : '');
 
-    rec.lab.textContent = c.name;
+    if (cache.labName !== c.name) { cache.labName = c.name; rec.lab.textContent = c.name; }
     /* U5 画布顶行的组件名标签会伸出画布外：贴顶时翻到组件下方显示 */
-    rec.lab.classList.toggle('flip', L.top < 14);
+    const flip = L.top < 14;
+    if (cache.labFlip !== flip) { cache.labFlip = flip; rec.lab.classList.toggle('flip', flip); }
 
     /* 裁剪区（滚动视口）：limitX/Y/Width/Height 划出可见范围。
        内层被 scale 缩放，所以裁剪偏移要先除以 s 换算回内层坐标。 */
@@ -1017,10 +1023,20 @@
   }
 
   function refreshInner(c, rec) {
-    const sig = c.type + '|' + JSON.stringify(c.p) + '|' + c.name;
+    const sig = c.type + '|' + JSON.stringify(c.p) + '|' + c.name + '|' + canvasW() + 'x' + canvasH();
     if (rec.sig === sig) return;
     rec.sig = sig;
     buildInner(c, rec.inner);
+    /* v1.0.0：顶层组件静态坐标完全落在画布外 → 问题角标提醒（表达式由运行时决定，不误报） */
+    try {
+      if (!c.parent && c.type !== 'group' && c.type !== 'foreach' && !(DC.isEditorOnly && DC.isEditorOnly(c.type))) {
+        const g = geomOf(c);
+        const d = store.doc();
+        if (d && g && (g.x + g.w <= 0 || g.y + g.h <= 0 || g.x >= d.canvas.w || g.y >= d.canvas.h)) {
+          rec.inner.__issue = (rec.inner.__issue ? rec.inner.__issue + '；' : '') + '超出画布范围（游戏里看不到）';
+        }
+      }
+    } catch (e) { /* ignore */ }
     refreshIssueBadge(c, rec);
   }
 
@@ -1033,9 +1049,23 @@
     draw();
   }
 
+  let rafPending = false;
+  /* v1.0.0：同一帧内的多次重绘请求合并为一次（拖拽分组缩放等热路径用） */
+  function scheduleDraw() {
+    if (rafPending) return;
+    rafPending = true;
+    const run = () => {
+      rafPending = false;
+      try { draw(); } catch (e) { if (DC.diag && DC.diag.push) DC.diag.push('ui', '延迟重绘失败', e && e.stack); }
+    };
+    if (window.requestAnimationFrame) window.requestAnimationFrame(run);
+    else setTimeout(run, 16);
+  }
+
   function draw() {
     const d = store.doc();
     if (!d) return;
+    const tDraw = (window.performance && performance.now) ? performance.now() : 0;
     applyZoom();
 
     if (el.bg) {
@@ -1058,15 +1088,23 @@
       else if (rec.root.parentNode !== el.layer) el.layer.appendChild(rec.root);
       refreshInner(c, rec);
       placeComp(c, rec);
-      rec.root.style.zIndex = String(i + 1);
-      rec.root.classList.toggle('is-locked', !!c.locked);
-      rec.root.classList.toggle('is-frozen', !!c.frozen);
-      rec.root.classList.toggle('selected', S.sel.includes(c.id));
-      rec.root.classList.toggle('solo', S.sel.length === 1 && S.sel[0] === c.id);
+      const vc = rec.vcache || (rec.vcache = Object.create(null));
+      const zNow = String(i + 1);
+      if (vc.z !== zNow) { vc.z = zNow; rec.root.style.zIndex = zNow; }
+      const cls = rec.root.classList;
+      const selOn = S.sel.includes(c.id);
+      if (vc.cLocked !== !!c.locked) { vc.cLocked = !!c.locked; cls.toggle('is-locked', !!c.locked); }
+      if (vc.cFrozen !== !!c.frozen) { vc.cFrozen = !!c.frozen; cls.toggle('is-frozen', !!c.frozen); }
+      if (vc.cSel !== selOn) { vc.cSel = selOn; cls.toggle('selected', selOn); }
+      const soloOn = S.sel.length === 1 && S.sel[0] === c.id;
+      if (vc.cSolo !== soloOn) { vc.cSolo = soloOn; cls.toggle('solo', soloOn); }
       const gp = Array.isArray(S.groupPath) ? S.groupPath : [];
-      rec.root.classList.toggle('group-entered', gp.includes(c.id));
-      rec.root.classList.toggle('group-active', gp.length > 0 && gp[gp.length - 1] === c.id);
-      rec.root.style.display = ((S.preview || S.sim) && (c.p.visible === false || c.p.visible === 'false')) ? 'none' : '';
+      const geOn = gp.includes(c.id);
+      const gaOn = gp.length > 0 && gp[gp.length - 1] === c.id;
+      if (vc.cGe !== geOn) { vc.cGe = geOn; cls.toggle('group-entered', geOn); }
+      if (vc.cGa !== gaOn) { vc.cGa = gaOn; cls.toggle('group-active', gaOn); }
+      const disp = ((S.preview || S.sim) && (c.p.visible === false || c.p.visible === 'false')) ? 'none' : '';
+      if (vc.disp !== disp) { vc.disp = disp; rec.root.style.display = disp; }
     });
 
     nodes.forEach((rec, id) => {
@@ -1083,6 +1121,9 @@
     document.body.classList.toggle('preview', !!S.preview);
     if (el.guides && !(DC.interact && DC.interact.isDragging && DC.interact.isDragging())) {
       el.guides.innerHTML = '';
+    }
+    if (tDraw && DC.diag && DC.diag.setRenderMs) {
+      try { DC.diag.setRenderMs(performance.now() - tDraw); } catch (e) { /* ignore */ }
     }
   }
 
@@ -1321,7 +1362,7 @@
   }
 
   DC.render = {
-    init, draw, applyZoom, refreshSelection, geomOf, visualBox, layoutOf,
+    init, draw, scheduleDraw, applyZoom, refreshSelection, geomOf, visualBox, layoutOf,
     evalNum, evalNumCheck, isExpr, shiftExpr, parseAnchorOff, invalidateValCache, cssColor, displayText, textLines, round, mcHtml,
     slice9, parseSlice, fontFamily, drawGhosts, texturePaths, texturePreviewPath, zoomToSel,
     nodes, canvasW, canvasH, frameW, frameH, invalidateInner

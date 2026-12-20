@@ -27,7 +27,7 @@ app.whenReady().then(async () => {
   const base = 'http://127.0.0.1:' + port;
   const win = new BrowserWindow({ show: false, width: 1440, height: 900, webPreferences: { backgroundThrottling: false } });
   await win.loadURL(base + '/index.html');
-  await win.webContents.executeJavaScript("localStorage.setItem('dcstudio.onboarded','1')");
+  await win.webContents.executeJavaScript("localStorage.setItem('dcstudio.onboarded','1'); localStorage.setItem('dcstudio.tourDone','1')");
   await win.loadURL(base + '/index.html');
   for (let i = 0; i < 100; i++) {
     if (await win.webContents.executeJavaScript('!!(window.DC && DC.projects && document.body.classList.contains("view-launcher"))')) break;
@@ -51,7 +51,9 @@ app.whenReady().then(async () => {
     ['dragon', 'dark'], ['dragon', 'light'],
     ['sunmoon', 'dark'], ['sunmoon', 'light'],
     ['mint', 'dark'], ['mint', 'light'],
-    ['sakura', 'dark'], ['sakura', 'light']
+    ['sakura', 'dark'], ['sakura', 'light'],
+    ['graphite', 'dark'], ['graphite', 'light'],
+    ['aurora', 'dark'], ['aurora', 'light']
   ];
   for (const [theme, mode] of THEMES) {
     await win.webContents.executeJavaScript('(function(){ var raw=JSON.parse(localStorage.getItem("dcstudio.prefs")||"{}"); raw.theme=' + JSON.stringify(theme) + '; raw.mode=' + JSON.stringify(mode) + '; localStorage.setItem("dcstudio.prefs", JSON.stringify(raw)); return 1; })()');

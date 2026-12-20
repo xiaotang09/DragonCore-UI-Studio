@@ -13,7 +13,9 @@
     { k: 'dragon', n: '龙鳞黑金', d: '黑金匠造 · 强辨识', sw: ['#d9a441', '#f0c674', '#121214'], swLight: ['#9a6a12', '#c9a45a', '#fffdf7'] },
     { k: 'sunmoon', n: '日月', d: '日蚀 / 晨曦 双生', sw: ['#7c8cff', '#4c6ef5', '#151922'], swLight: ['#4c6ef5', '#93a4ff', '#fffdf9'] },
     { k: 'mint', n: '薄荷工坊', d: '清爽绿松 · 长时间编辑', sw: ['#2dd4a7', '#5eead4', '#0f1a18'], swLight: ['#0f9f7a', '#6ee7c7', '#ffffff'] },
-    { k: 'sakura', n: '樱花夜', d: '粉紫柔光 · 展示友好', sw: ['#f472b6', '#f9a8d4', '#1a1216'], swLight: ['#db2777', '#f9a8d4', '#fff7fa'] }
+    { k: 'sakura', n: '樱花夜', d: '粉紫柔光 · 展示友好', sw: ['#f472b6', '#f9a8d4', '#1a1216'], swLight: ['#db2777', '#f9a8d4', '#fff7fa'] },
+    { k: 'graphite', n: '石墨', d: '中性灰蓝 · 长时间对稿', sw: ['#9db4d0', '#5d6f85', '#12151a'], swLight: ['#3f5a7c', '#8aa2bf', '#ffffff'] },
+    { k: 'aurora', n: '极光', d: '青紫强调 · 演示友好', sw: ['#a78bfa', '#6d5bd0', '#111422'], swLight: ['#6d28d9', '#a78bfa', '#ffffff'] }
   ];
 
   const DEFAULTS = {

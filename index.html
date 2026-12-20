@@ -7,10 +7,16 @@
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>龙核UI编辑器 · DragonCore UI Studio</title>
 <link rel="icon" href="build/icon.png">
-<link rel="stylesheet" href="src/style.css">
+<link rel="stylesheet" href="src/styles/01-base.css">
+<link rel="stylesheet" href="src/styles/02-shell.css">
+<link rel="stylesheet" href="src/styles/03-panels.css">
+<link rel="stylesheet" href="src/styles/04-modules.css">
+<link rel="stylesheet" href="src/styles/05-pages.css">
+<link rel="stylesheet" href="src/styles/06-polish.css">
 <script>
 /* 首屏前先落地主题，避免重启后闪一下默认深色 */
 (function () {
+  try { window.__dcT0 = performance.now(); } catch (e) {}
   try {
     var raw = JSON.parse(localStorage.getItem('dcstudio.prefs') || 'null') || {};
     var theme = raw.theme || 'forge';
@@ -53,24 +59,24 @@
     </button>
 
     <div class="tb-group topbar-history">
-      <button class="btn icon" id="btn-undo" title="撤销（Ctrl+Z）"><span data-icon="undo"></span></button>
-      <button class="btn icon" id="btn-redo" title="重做（Ctrl+Y）"><span data-icon="redo"></span></button>
+      <button class="btn icon" id="btn-undo" title="撤销（Ctrl+Z）" aria-label="撤销"><span data-icon="undo"></span></button>
+      <button class="btn icon" id="btn-redo" title="重做（Ctrl+Y）" aria-label="重做"><span data-icon="redo"></span></button>
     </div>
     <div class="tb-spacer"></div>
     <span class="save-state" id="save-state" title="自动保存间隔可在 编辑器设置 → 存储 里调整">已保存</span>
     <div class="tb-group">
-      <button class="btn icon" id="btn-preview-quick" data-command="btn-preview" title="预览模式（P）"><span data-icon="eye"></span></button>
+      <button class="btn icon" id="btn-preview-quick" data-command="btn-preview" title="预览模式（P）" aria-label="预览模式"><span data-icon="eye"></span></button>
       <button class="btn primary" id="btn-run-quick" data-command="btn-sim" title="测试运行（F5）"><span data-icon="play"></span>测试运行</button>
-      <button class="btn icon err-badge" id="err-badge" data-tip="诊断信息&#10;捕获到错误时会显示数量"></button>
-      <button class="btn icon" id="btn-theme" title="切换主题"><span data-icon="theme"></span></button>
-      <button class="btn icon" id="btn-settings" title="编辑器设置（Ctrl+,）"><span data-icon="settings"></span></button>
-      <button class="btn icon" id="btn-help" title="帮助与语法速查（F1）"><span data-icon="help"></span></button>
+      <button class="btn icon err-badge" id="err-badge" data-tip="诊断信息&#10;捕获到错误时会显示数量" aria-label="诊断信息"></button>
+      <button class="btn icon" id="btn-theme" title="切换主题" aria-label="切换主题"><span data-icon="theme"></span></button>
+      <button class="btn icon" id="btn-settings" title="编辑器设置（Ctrl+,）" aria-label="编辑器设置"><span data-icon="settings"></span></button>
+      <button class="btn icon" id="btn-help" title="帮助与语法速查（F1）" aria-label="帮助"><span data-icon="help"></span></button>
     </div>
     <div class="legacy-actions" hidden>
-      <button class="btn icon" id="btn-new" title="新建界面&#10;快捷键 Ctrl+N">＋</button>
-      <button class="btn icon" id="btn-dup-doc" title="复制当前界面">⧉</button>
-      <button class="btn icon" id="btn-del-doc" title="删除当前界面">🗑</button>
-      <button class="btn icon" id="btn-history" title="操作历史">☰</button>
+      <button class="btn icon" id="btn-new" title="新建界面&#10;快捷键 Ctrl+N" aria-label="新建界面"><span data-icon="plus"></span></button>
+      <button class="btn icon" id="btn-dup-doc" title="复制当前界面" aria-label="复制当前界面"><span data-icon="copy"></span></button>
+      <button class="btn icon" id="btn-del-doc" title="删除当前界面" aria-label="删除当前界面"><span data-icon="trash"></span></button>
+      <button class="btn icon" id="btn-history" title="操作历史" aria-label="操作历史"><span data-icon="history"></span></button>
       <button class="btn" id="btn-import">导入 YML</button>
       <button class="btn" id="btn-export">导出 YML</button>
       <button class="btn" id="btn-mockup">导出白模</button>
@@ -78,9 +84,9 @@
       <button class="btn" id="btn-project">项目</button>
       <button class="btn" id="btn-batch">批量</button>
       <button class="btn" id="btn-release">发布检查</button>
-      <button class="btn" id="btn-sim">▶ 测试</button>
+      <button class="btn" id="btn-sim">测试运行</button>
       <button class="btn" id="btn-code">打开方式</button>
-      <button class="btn icon" id="btn-preview" title="预览模式 (P)">👁</button>
+      <button class="btn icon" id="btn-preview" title="预览模式 (P)" aria-label="预览模式"><span data-icon="eye"></span></button>
     </div>
     <input type="file" id="file-yml" accept=".yml,.yaml,.txt" hidden>
     <input type="file" id="file-img" accept="image/png,image/jpeg,image/gif,image/webp,.ttf,.otf,.woff,.woff2" multiple hidden>
@@ -108,10 +114,10 @@
 
     <!-- 左侧：组件库 / 素材 -->
     <aside class="left panel">
-      <div class="tabs" id="left-tabs">
-        <button class="tab active" data-tab="comps">组件</button>
-        <button class="tab" data-tab="assets">素材</button>
-        <button class="tab" data-tab="tools">逻辑</button>
+      <div class="tabs" id="left-tabs" role="tablist" aria-label="左栏面板">
+        <button class="tab active" data-tab="comps" role="tab" aria-selected="true">组件</button>
+        <button class="tab" data-tab="assets" role="tab" aria-selected="false">素材</button>
+        <button class="tab" data-tab="tools" role="tab" aria-selected="false" title="工具与槽位规则">工具</button>
       </div>
       <div class="rz rz-l" id="rz-l" title="拖动调整宽度 · 双击恢复默认"></div>
 
@@ -124,6 +130,7 @@
         <div class="assets-actions">
           <button class="btn sm" id="btn-add-img">导入素材</button>
           <button class="btn sm ghost" id="btn-pack-import" title="选客户端材质包目录，按 yml 引用路径自动导入缺失的贴图/字体">从材质包补缺</button>
+          <button class="btn sm ghost" id="btn-asset-doctor" title="检测重复贴图、清理未使用素材">素材体检</button>
           <button class="btn sm ghost" id="btn-clear-assets">清空</button>
         </div>
         <div class="asset-search">
@@ -226,57 +233,66 @@
     <!-- 中间：画布 -->
     <section class="workspace-stage">
     <section class="canvas-area design-surface" id="workspace-design" role="tabpanel" aria-labelledby="workspace-tab-design">
-      <div class="canvas-toolbar">
+      <div class="canvas-toolbar" role="toolbar" aria-label="画布工具">
         <div class="ct-group">
-          <select id="canvas-size" class="select sm" title="画布分辨率">
+          <select id="canvas-size" class="select sm" title="画布分辨率" aria-label="画布分辨率">
             <option value="480x270">480 × 270</option>
             <option value="640x360">640 × 360</option>
             <option value="960x540">960 × 540</option>
             <option value="1920x1080">1920 × 1080</option>
             <option value="custom">自定义…</option>
           </select>
-          <span class="ct-label">背景</span>
-          <button class="btn xs" id="btn-set-bg">设置</button>
-          <button class="btn xs ghost" id="btn-clear-bg">清除</button>
+          <button class="btn xs" id="btn-set-bg" title="设置画布背景贴图或纯色">背景</button>
+          <button class="btn xs ghost" id="btn-clear-bg" title="清除画布背景">清除</button>
         </div>
         <div class="ct-spacer"></div>
-        <div class="ct-group">
-          <span class="ct-label">参考线</span>
-          <button class="btn xs" id="btn-guide-h" title="添加水平参考线&#10;拖到任意位置做对齐基准，组件靠近会自动吸附&#10;双击删除，拖出画布也会删">＋横</button>
-          <button class="btn xs" id="btn-guide-v" title="添加垂直参考线&#10;拖到任意位置做对齐基准，组件靠近会自动吸附&#10;双击删除，拖出画布也会删">＋竖</button>
-          <button class="btn xs ghost" id="btn-guide-clear" title="清除全部参考线&#10;只影响当前界面">清除</button>
+        <div class="ct-pop-wrap">
+          <button class="btn sm" id="btn-view-pop" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="view-pop" title="网格、吸附、滚轮与参考线"><span data-icon="grid"></span><span class="ct-btn-label">视图</span></button>
+          <div class="ct-pop" id="view-pop" role="group" aria-label="视图选项" hidden>
+            <div class="ct-pop-title">对齐辅助</div>
+            <label class="chk sm"><input type="checkbox" id="chk-grid" checked> 显示网格</label>
+            <label class="chk sm"><input type="checkbox" id="chk-snap" checked> 自动吸附</label>
+            <div class="ct-pop-title">参考线</div>
+            <div class="ct-pop-row">
+              <button class="btn xs" id="btn-guide-h" title="添加水平参考线&#10;拖到任意位置做对齐基准，组件靠近会自动吸附&#10;双击删除，拖出画布也会删">＋横</button>
+              <button class="btn xs" id="btn-guide-v" title="添加垂直参考线&#10;拖到任意位置做对齐基准，组件靠近会自动吸附&#10;双击删除，拖出画布也会删">＋竖</button>
+              <button class="btn xs ghost" id="btn-guide-clear" title="清除全部参考线&#10;只影响当前界面">清除</button>
+            </div>
+            <button class="btn xs ghost block ct-wide" id="btn-wheelmode" data-tip="滚轮行为 / 当前：缩放&#10;点一下切换成「滚动」&#10;缩放 = 滚轮直接放大缩小（以鼠标为中心）&#10;滚动 = 滚轮上下移动，Ctrl+滚轮才缩放"><span data-icon="mouse"></span><span id="wheelmode-label">滚轮：缩放</span></button>
+          </div>
+        </div>
+        <div class="ct-pop-wrap">
+          <button class="btn sm" id="btn-preview-pop" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="preview-pop" title="模拟分辨率与 GUI Scale 预览"><span data-icon="sliders"></span><span class="ct-btn-label">预览</span></button>
+          <div class="ct-pop" id="preview-pop" role="group" aria-label="模拟预览选项" hidden>
+            <div class="ct-pop-title">模拟分辨率</div>
+            <select class="select sm block" id="sel-preview-res" aria-label="模拟分辨率" data-tip="逻辑分辨率预览：临时替换「方法.取屏幕宽度/高度」的值，用来检查屏幕居中/贴边公式">
+              <option value="">设计分辨率</option>
+              <option value="480x270">480 × 270</option>
+              <option value="640x360">640 × 360</option>
+              <option value="960x540">960 × 540</option>
+              <option value="1920x1080">1920 × 1080</option>
+            </select>
+            <div class="ct-pop-title">GUI Scale</div>
+            <select class="select sm block" id="sel-gui-scale" aria-label="GUI Scale 模拟" data-tip="GUI Scale 视觉模拟：逻辑画布 = 显示器分辨率 ÷ GUI Scale，并按 Scale 放大显示，检查界面在游戏里实际占多大">
+              <option value="">GUI Scale：关</option>
+              <option value="1280x720x2">720p · 2x</option>
+              <option value="1920x1080x2">1080p · 2x</option>
+              <option value="1920x1080x3">1080p · 3x</option>
+              <option value="1920x1080x4">1080p · 4x</option>
+              <option value="2560x1440x4">1440p · 4x</option>
+              <option value="1280x720xauto">720p · 自动</option>
+              <option value="1920x1080xauto">1080p · 自动</option>
+              <option value="2560x1440xauto">1440p · 自动</option>
+            </select>
+            <p class="ct-pop-hint">只影响编辑时预览，不写入 YML。</p>
+            <button class="btn xs block" id="btn-multires" type="button" title="同一界面在 480×270 / 640×360 / 960×540 逻辑画布下并排预览">多分辨率并排预览…</button>
+          </div>
         </div>
         <div class="ct-group">
-          <label class="chk sm"><input type="checkbox" id="chk-grid" checked> 网格</label>
-          <label class="chk sm"><input type="checkbox" id="chk-snap" checked> 吸附</label>
-          <button class="btn sm" id="btn-wheelmode" data-tip="滚轮行为 / 当前：缩放&#10;点一下切换成「滚动」&#10;缩放 = 滚轮直接放大缩小（以鼠标为中心）&#10;滚动 = 滚轮上下移动，Ctrl+滚轮才缩放"><span data-icon="mouse"></span></button>
-        </div>
-        <div class="ct-group">
-          <button class="btn xs" id="btn-zoom-out"><span data-icon="minus"></span></button>
+          <button class="btn xs" id="btn-zoom-out" aria-label="缩小画布" title="缩小画布"><span data-icon="minus"></span></button>
           <span id="zoom-label" class="zoom-label">100%</span>
-          <button class="btn xs" id="btn-zoom-in"><span data-icon="plus"></span></button>
-          <button class="btn xs" id="btn-zoom-fit">适应</button>
-        </div>
-        <div class="ct-group">
-          <span class="ct-label">模拟</span>
-          <select class="select sm" id="sel-preview-res" data-tip="逻辑分辨率预览：临时替换「方法.取屏幕宽度/高度」的值，用来检查屏幕居中/贴边公式">
-            <option value="">设计分辨率</option>
-            <option value="480x270">480 × 270</option>
-            <option value="640x360">640 × 360</option>
-            <option value="960x540">960 × 540</option>
-            <option value="1920x1080">1920 × 1080</option>
-          </select>
-          <select class="select sm" id="sel-gui-scale" data-tip="GUI Scale 视觉模拟：逻辑画布 = 显示器分辨率 ÷ GUI Scale，并按 Scale 放大显示，检查界面在游戏里实际占多大">
-            <option value="">GUI Scale：关</option>
-            <option value="1280x720x2">720p · 2x</option>
-            <option value="1920x1080x2">1080p · 2x</option>
-            <option value="1920x1080x3">1080p · 3x</option>
-            <option value="1920x1080x4">1080p · 4x</option>
-            <option value="2560x1440x4">1440p · 4x</option>
-            <option value="1280x720xauto">720p · 自动</option>
-            <option value="1920x1080xauto">1080p · 自动</option>
-            <option value="2560x1440xauto">1440p · 自动</option>
-          </select>
+          <button class="btn xs" id="btn-zoom-in" aria-label="放大画布" title="放大画布"><span data-icon="plus"></span></button>
+          <button class="btn xs" id="btn-zoom-fit" title="适应窗口">适应</button>
         </div>
       </div>
 
@@ -316,6 +332,8 @@
         <span id="st-canvas" title="画布逻辑尺寸（界面属性里可改）"></span>
         <span class="sb-sep"></span>
         <span id="st-count">0 个组件</span>
+        <span class="sb-sep"></span>
+        <button class="sb-zoom" id="st-zoom" type="button" aria-haspopup="menu" aria-expanded="false" title="画布缩放：点击选择比例（Ctrl+0 适应窗口）">100%</button>
       </div>
     </section>
 
@@ -391,6 +409,8 @@
         </section>
         <section class="ws-panel"><h2>当前状态</h2><div class="ws-runtime-status" id="ws-runtime-status"><p>尚未读取运行环境</p></div><div class="ws-action-list">
           <button data-command="btn-sim"><b>环境与部署</b><span>打开服务端、客户端和同步范围设置</span></button>
+          <button data-runtime-action="healthDialog"><b>环境体检</b><span>检查运行库、Java、端口、绑定与最近部署</span></button>
+          <button data-runtime-action="deployTimelineDialog"><b>部署时间线</b><span>每次部署写入明细、成败与备份目录</span></button>
           <button data-command="btn-code"><b>打开方式</b><span>查看服务端指令与表达式调用示例</span></button>
           <button data-workspace-target="release"><b>前往检查与发布</b><span>导出前检查项目完整性和兼容性</span></button>
         </div></section>
@@ -409,6 +429,7 @@
           <button data-command="btn-export"><b>当前界面 YML</b><span>导出单个 Gui 配置与必要引用</span></button>
           <button data-command="btn-zip"><b>项目发布包</b><span>生成服务端 Gui、SlotConfig 与材质目录</span></button>
           <button data-command="btn-mockup"><b>布局白模</b><span>导出布局图、贴图拆分和绘图提示词</span></button>
+          <button data-command="btn-preview-html"><b>只读设计稿 HTML</b><span>单文件离线预览，发给队友评审静态排版</span></button>
         </div></section>
         <section class="ws-panel"><h2>3 · 项目交接</h2><p class="hint">保留可继续编辑的项目文件</p><div class="ws-action-list">
           <button data-command="btn-project"><b>返回项目工作区</b><span>查看配置文件、项目设置与概览</span></button>
@@ -462,6 +483,8 @@
 
 <script src="src/ui-icons.js"></script>
 <script src="src/domSafe.js"></script>
+<script src="src/ui.js"></script>
+<script src="src/lazy.js"></script>
 <script src="src/diagnostics.js"></script>
 <script src="src/prefs.js"></script>
 <script src="src/yaml.js"></script>
@@ -473,7 +496,6 @@
 <script src="src/assets.js"></script>
 <script src="src/library.js"></script>
 <script src="lib/slotsMerge.js"></script>
-<script src="src/favorites.js"></script>
 <script src="src/vars.js"></script>
 <script src="src/colorCodes.js"></script>
 <script src="src/render.js"></script>
@@ -487,19 +509,23 @@
 <script src="src/presets.js"></script>
 <script src="src/findreplace.js"></script>
 <script src="src/help.js"></script>
+<script src="src/inspector-color.js"></script>
 <script src="src/inspector.js"></script>
 <script src="src/layers.js"></script>
 <script src="src/io-lint.js"></script>
 <script src="src/io.js"></script>
-<script src="src/mockup.js"></script>
 <script src="src/templates.js"></script>
-<script src="src/samples.js"></script>
 <script src="src/launcher.js"></script>
 <script src="src/settings.js"></script>
 <script src="src/slots.js"></script>
 <script src="src/runtime.js"></script>
 <script src="src/audit.js"></script>
 <script src="src/workspaces.js"></script>
+<script src="src/assetdoctor.js"></script>
+<script src="src/exportpreview.js"></script>
+<script src="src/selectionbar.js"></script>
+<script src="src/tour.js"></script>
+<script src="src/cmdk.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

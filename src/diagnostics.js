@@ -5,7 +5,23 @@
 (function () {
   const DC = (window.DC = window.DC || {});
 
-  DC.VERSION = '0.1beta';
+  DC.VERSION = '1.0.0';
+
+  /* v1.0.0 性能打点：启动分段与最近一次渲染耗时 */
+  const PERF_T0 = (typeof window.__dcT0 === 'number') ? window.__dcT0 : ((window.performance && performance.now) ? performance.now() : 0);
+  const marks = [];
+  let renderMs = 0;
+  function mark(name, extra) {
+    try {
+      const at = Math.round((performance.now() - PERF_T0) * 10) / 10;
+      marks.push(Object.assign({ name, at }, extra || {}));
+      if (marks.length > 24) marks.shift();
+    } catch (e) { /* ignore */ }
+  }
+  function setRenderMs(ms) {
+    const n = Number(ms);
+    if (Number.isFinite(n) && n >= 0) renderMs = Math.round(n * 100) / 100;
+  }
 
   const MAX = 40;
   const errors = [];
@@ -133,6 +149,9 @@
     if (lastCrash) {
       L.push('上次退出  : 异常（' + new Date(lastCrash).toLocaleString() + '）');
     }
+    const bootToReady = (function () { const m = marks.find((x) => x.name === 'boot:ready'); return m ? m.at : null; })();
+    L.push('启动耗时  : ' + (bootToReady == null ? '未记录' : bootToReady + ' ms'));
+    L.push('最近重绘  : ' + (renderMs ? renderMs + ' ms' : '未记录'));
     L.push('');
     L.push('----- 最近捕获的错误（' + errors.length + '）-----');
     if (!errors.length) {
@@ -184,8 +203,48 @@
     paintBadge();
   }
 
+  function perf() {
+    let storage = {};
+    try { storage = DC.storageInfo ? DC.storageInfo() : {}; } catch (e) { /* ignore */ }
+    return {
+      version: DC.VERSION,
+      bootMs: (function () { const m = marks.find((x) => x.name === 'boot:ready'); return m ? m.at : null; })(),
+      renderMs,
+      marks: marks.slice(),
+      storage: { bytes: storage.bytes || 0, backups: storage.backups || 0, pct: storage.pct || 0 },
+      ui: (function () {
+        try {
+          return {
+            theme: document.documentElement.dataset.theme || '',
+            mode: document.documentElement.dataset.mode || '',
+            font: document.body.dataset.font || '',
+            density: document.body.dataset.density || '',
+            width: window.innerWidth,
+            height: window.innerHeight,
+            dpr: window.devicePixelRatio || 1
+          };
+        } catch (e) { return {}; }
+      })()
+    };
+  }
+
+  function perfReport() {
+    let docStats = [];
+    try {
+      if (DC.store && DC.store.docList) {
+        docStats = DC.store.docList().map((d) => ({
+          name: d && d.name,
+          comps: (d && d.comps ? d.comps.length : 0),
+          actions: (d && d.comps ? d.comps.reduce((n, c) => n + Object.keys((c && c.actions) || {}).length, 0) : 0)
+        }));
+      }
+    } catch (e) { /* ignore */ }
+    return Object.assign({ at: new Date().toISOString(), docs: docStats, errors: errors.slice() }, perf());
+  }
+
   DC.diag = {
     init, push, env, report, copyReport, clear, paintBadge,
+    mark, setRenderMs, perf, perfReport,
     errors: () => errors.slice(),
     lastCrash: () => lastCrash,
     endSession,

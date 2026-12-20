@@ -1,0 +1,303 @@
+/* ===========================================================
+   tests/v1-check.js — v1.0.0 功能与规范验收（Electron）
+   用法：npx electron tests/v1-check.js
+   =========================================================== */
+const { app, BrowserWindow } = require('electron');
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+app.disableHardwareAcceleration();
+app.setPath('userData', path.join(os.tmpdir(), 'dc-studio-v1-check'));
+
+const ROOT = path.join(__dirname, '..');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp' };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function staticChecks(check) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const lock = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8'));
+  const diag = fs.readFileSync(path.join(ROOT, 'src', 'diagnostics.js'), 'utf8');
+  check('版本 · package.json 1.0.0', pkg.version === '1.0.0', pkg.version);
+  check('版本 · lock 根与包内 1.0.0', lock.version === '1.0.0' && lock.packages && lock.packages[''] && lock.packages[''].version === '1.0.0');
+  check('版本 · DC.VERSION 1.0.0', /DC\.VERSION = '1\.0\.0'/.test(diag));
+  check('样式 · 旧 style.css 已移除', !fs.existsSync(path.join(ROOT, 'src', 'style.css')));
+  const cssFiles = fs.readdirSync(path.join(ROOT, 'src', 'styles')).filter((f) => f.endsWith('.css'));
+  let hard = 0, total = 0;
+  const baseCss = fs.readFileSync(path.join(ROOT, 'src', 'styles', '01-base.css'), 'utf8');
+  check('样式 · 字号令牌定义（--fs-scale 与 --fs-xs）', /--fs-scale:\s*1/.test(baseCss) && /--fs-xs:\s*calc\(/.test(baseCss));
+  cssFiles.forEach((f) => {
+    const t = fs.readFileSync(path.join(ROOT, 'src', 'styles', f), 'utf8');
+    const m = t.match(/font-size:\s*\d+(?:\.\d+)?px/g) || [];
+    hard += m.length; total += 1;
+  });
+  check('样式 · 硬编码 px 字号仅保留大标题（<= 20）', hard <= 20, hard + ' 条 / ' + total + ' 个样式文件');
+  const idx = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  check('样式 · index.html 引用 6 层样式', ['01-base.css', '02-shell.css', '03-panels.css', '04-modules.css', '05-pages.css', '06-polish.css']
+    .every((f) => idx.includes('src/styles/' + f)));
+  check('图标 · 旧字符按钮已换 data-icon', !/id="btn-new"[^>]*>＋</.test(idx) && idx.includes('data-icon="copy"') && idx.includes('data-icon="trash"'));
+  check('模块 · 新模块已登记 index/selftest', ['ui.js', 'selectionbar.js', 'tour.js', 'assetdoctor.js', 'exportpreview.js', 'lazy.js', 'cmdk.js', 'inspector-color.js'].every((f) =>
+    idx.includes('src/' + f) && fs.readFileSync(path.join(ROOT, 'tests', 'selftest.html'), 'utf8').includes('../src/' + f)));
+  check('模块 · 非首屏模块不在生产页同步加载', !/<script src="src\/(mockup|favorites|samples)\.js">/.test(idx) && /<script src="src\/lazy\.js">/.test(idx));
+  check('模块 · 压缩 Worker 与虚拟滚动代码存在', fs.existsSync(path.join(ROOT, 'src', 'workers', 'compress-worker.js'))
+    && fs.readFileSync(path.join(ROOT, 'src', 'projectStore.js'), 'utf8').includes('gzipViaWorker')
+    && fs.readFileSync(path.join(ROOT, 'src', 'layers.js'), 'utf8').includes('VLIMIT'));
+}
+
+app.whenReady().then(async () => {
+  const lines = [];
+  let pass = 0, fail = 0;
+  const check = (name, cond, detail) => {
+    if (cond) { pass++; lines.push('PASS | ' + name + (detail ? ' | ' + detail : '')); }
+    else { fail++; lines.push('FAIL | ' + name + (detail ? ' | ' + detail : '')); }
+  };
+  const server = http.createServer((req, res) => {
+    let p = decodeURIComponent(String(req.url || '/').split('?')[0]);
+    if (p === '/') p = '/index.html';
+    const fp = path.join(ROOT, p);
+    if (!fp.startsWith(ROOT) || !fs.existsSync(fp) || fs.statSync(fp).isDirectory()) { res.statusCode = 404; res.end('404'); return; }
+    res.setHeader('Content-Type', MIME[path.extname(fp).toLowerCase()] || 'application/octet-stream');
+    fs.createReadStream(fp).pipe(res);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const win = new BrowserWindow({ show: false, width: 1440, height: 900, webPreferences: { backgroundThrottling: false } });
+  try {
+    staticChecks(check);
+    await win.loadURL(base + '/index.html');
+    await win.webContents.executeJavaScript("localStorage.setItem('dcstudio.onboarded','1'); localStorage.setItem('dcstudio.tourDone','1'); 1");
+    await win.loadURL(base + '/index.html');
+    for (let i = 0; i < 100; i++) {
+      if (await win.webContents.executeJavaScript('!!(window.DC && DC.projects && document.body.classList.contains("view-launcher"))')) break;
+      await wait(100);
+    }
+    const res = await win.webContents.executeJavaScript(`(async () => {
+      const out = [];
+      const ok = (n, c, d) => out.push({ n, c: !!c, d: d === undefined ? '' : String(d) });
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      ok('运行版本 1.0.0', DC.VERSION === '1.0.0', DC.VERSION);
+      ok('主题包 8 套（含石墨/极光）', DC.prefs.THEMES.length === 8 && DC.prefs.THEMES.some((t) => t.k === 'graphite') && DC.prefs.THEMES.some((t) => t.k === 'aurora'), DC.prefs.THEMES.length);
+      DC.prefs.set('theme', 'aurora'); DC.prefs.set('mode', 'light');
+      await sleep(40);
+      ok('主题切换落地到根节点', document.documentElement.dataset.theme === 'aurora' && document.documentElement.dataset.mode === 'light');
+      const con = DC.ui.auditContrast();
+      ok('对比度自检全部通过（极光浅色）', con.every((r) => r.ok), con.filter((r) => !r.ok).map((r) => r.name).join(','));
+      DC.prefs.set('theme', 'forge'); DC.prefs.set('mode', 'dark');
+
+      const p = await DC.projects.create({ name: 'v1 功能验收' });
+      await DC.projects.open(p.id);
+      const d = DC.templates.backpack(); const pr = DC.projects.active();
+      pr.docs[d.id] = d; pr.order.push(d.id); pr.lastDocId = d.id;
+      DC.S.docs = pr.docs; DC.S.order = pr.order; DC.S.active = d.id;
+      DC.store.invalidateDocPool(); DC.store.resetHistory();
+      DC.app.refreshAll(); DC.launcher.showEditor(); DC.workspaces.show('design', false);
+      await DC.projects.saveNow();
+      await sleep(80);
+
+      // 字号三档真正生效
+      DC.prefs.set('font', 'small'); await sleep(10);
+      const fsSmall = parseFloat(getComputedStyle(document.querySelector('.statusbar')).fontSize);
+      DC.prefs.set('font', 'large'); await sleep(10);
+      const fsLarge = parseFloat(getComputedStyle(document.querySelector('.statusbar')).fontSize);
+      DC.prefs.set('font', 'standard');
+      ok('界面字号三档改变实际字号', fsLarge > fsSmall && fsLarge >= fsSmall * 1.1, fsSmall + 'px → ' + fsLarge + 'px');
+
+      // 工具条浮层
+      document.getElementById('btn-view-pop').click();
+      ok('视图浮层可打开', !document.getElementById('view-pop').hidden && document.getElementById('btn-view-pop').getAttribute('aria-expanded') === 'true');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      ok('Esc 关闭视图浮层', document.getElementById('view-pop').hidden);
+      document.getElementById('btn-preview-pop').click();
+      ok('预览浮层含模拟分辨率与 GUI Scale', !document.getElementById('preview-pop').hidden && !!document.getElementById('preview-pop').querySelector('#sel-gui-scale'));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+      // 状态栏缩放菜单
+      document.getElementById('st-zoom').click();
+      const zm = document.querySelector('.zoom-menu');
+      ok('状态栏缩放菜单打开', !!zm && zm.querySelectorAll('.zoom-menu-item').length >= 6);
+      const z150 = Array.from(zm.querySelectorAll('.zoom-menu-item')).find((b) => b.textContent === '150%');
+      if (z150) z150.click();
+      ok('缩放菜单可设置 150%', Math.abs(DC.S.zoom - 1.5) < 0.001, DC.S.zoom);
+      document.getElementById('btn-zoom-fit').click();
+
+      // toast 去重
+      const root = document.getElementById('toast-root');
+      root.innerHTML = '';
+      DC.toast('验收去重 toast', 'ok'); DC.toast('验收去重 toast', 'ok');
+      ok('toast 1.5 秒内同文案去重', root.querySelectorAll('.toast').length === 1, root.querySelectorAll('.toast').length);
+      root.innerHTML = '';
+
+      // 命令面板 2.0
+      DC.cmdk.open();
+      const inp = document.querySelector('.cmdk-inp');
+      inp.value = '背包'; inp.dispatchEvent(new Event('input'));
+      ok('命令面板统一搜索出分组结果', document.querySelectorAll('.cmdk-group').length >= 2 && document.querySelectorAll('.cmdk-item').length >= 2,
+        document.querySelectorAll('.cmdk-group').length + ' 组 / ' + document.querySelectorAll('.cmdk-item').length + ' 项');
+      inp.value = '主题 石墨'; inp.dispatchEvent(new Event('input'));
+      const first = document.querySelector('.cmdk-item');
+      ok('命令面板内联参数「主题 石墨」', !!first && first.textContent.includes('石墨'), first && first.textContent);
+      first.click(); await sleep(60);
+      ok('内联参数执行切换主题', DC.prefs.get('theme') === 'graphite', DC.prefs.get('theme'));
+      DC.prefs.set('theme', 'forge');
+      DC.cmdk.open();
+      const inp2 = document.querySelector('.cmdk-inp');
+      inp2.value = '切换网格'; inp2.dispatchEvent(new Event('input'));
+      const row = Array.from(document.querySelectorAll('.cmdk-item')).find((x) => x.textContent.includes('切换网格'));
+      if (row) row.click();
+      await sleep(60);
+      const rec = JSON.parse(localStorage.getItem('dcstudio.cmdkRecent') || '[]');
+      ok('命令面板记录最近使用', rec.indexOf('切换网格') === 0, rec.join(','));
+      if (DC.prefs.get('grid') !== true) DC.prefs.set('grid', true);
+
+      // 选中浮动条
+      DC.S.sel = d.comps.slice(0, 2).map((c) => c.id);
+      DC.app.refreshAll();
+      const bar = document.getElementById('sel-bar');
+      ok('多选浮动对齐条出现', !!bar && !bar.hidden && bar.querySelectorAll('.sbar-btn').length >= 8, bar ? bar.querySelectorAll('.sbar-btn').length : 0);
+      const leftBtn = bar && Array.from(bar.querySelectorAll('.sbar-btn')).find((b) => b.title === '左对齐');
+      const before = DC.store.byId(DC.S.sel[0]).p.x;
+      if (leftBtn) leftBtn.click();
+      ok('浮动条左对齐可执行并产生一次撤销', !!leftBtn && DC.store.canUndo() && DC.store.byId(DC.S.sel[0]).p.x !== undefined, 'before=' + before);
+      DC.store.undo(); DC.S.sel = []; DC.app.refreshAll();
+      ok('空选时浮动条隐藏', bar && bar.hidden);
+
+      // 引导
+      localStorage.removeItem('dcstudio.tourDone');
+      DC.tour.start();
+      ok('3 步引导可启动并显示卡片', DC.tour.isActive() && !!document.querySelector('.tour-card'));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await sleep(30);
+      ok('Esc 结束引导并写入完成标记', !DC.tour.isActive() && localStorage.getItem('dcstudio.tourDone') === '1');
+
+      // 素材医生 / 只读设计稿 / 诊断性能
+      const docs = DC.assetDoctor.analyze();
+      ok('素材医生可分析素材', Array.isArray(docs.unused) && Array.isArray(docs.dupes) && docs.all.length === DC.assets.list().length, docs.all.length + ' 个素材');
+      const html = DC.exportPreview.buildHtml(DC.projects.active());
+      ok('只读设计稿 HTML 生成', html.startsWith('<!DOCTYPE html>') && html.includes('pe-stage') && html.includes('背包') && !html.includes('<script src'), html.length + ' 字节');
+      const perf = DC.diag.perf();
+      ok('性能打点记录启动耗时', typeof perf.bootMs === 'number' && perf.bootMs >= 0 && Array.isArray(perf.marks) && perf.marks.length > 0, 'boot ' + perf.bootMs + 'ms / render ' + perf.renderMs + 'ms');
+      ok('缓存渲染耗时', typeof perf.renderMs === 'number' && perf.renderMs >= 0, perf.renderMs + 'ms');
+
+      // 左栏 tab 跟随工作区
+      DC.workspaces.show('logic', false);
+      const tabOn = document.querySelector('#left-tabs .tab.active');
+      ok('切到逻辑工作区时左栏自动切到工具', tabOn && tabOn.dataset.tab === 'tools', tabOn && tabOn.dataset.tab);
+      DC.workspaces.show('design', false);
+
+      // 懒加载：生产页初始未加载 mockup / favorites / samples
+      ok('按需加载 · 初始未加载非首屏模块', typeof DC.mockup === 'undefined' && typeof DC.favorites === 'undefined' && typeof DC.samples === 'undefined',
+        [typeof DC.mockup, typeof DC.favorites, typeof DC.samples].join('/'));
+      const mock = await DC.require('mockup');
+      ok('按需加载 · require 后可用并缓存', !!mock && !!DC.mockup && !!document.querySelector('script[data-lazy="mockup"]') && (await DC.require('mockup')) === DC.mockup);
+      ok('按需加载 · favorites/samples 可按需加载', !!(await DC.require('favorites')) && !!(await DC.require('samples')) && !!DC.favorites && !!DC.samples);
+
+      // 拆出的模块
+      ok('模块拆分 · cmdk 与颜色选择器独立', typeof DC.cmdk.open === 'function' && typeof DC.colorPicker.openHsvPicker === 'function');
+
+      // U-02 多选批量字段：同值预填 / 不同值「多个值」/ X 批量
+      const m1 = DC.store.addComp('texture', { x: 11, y: 20, width: 30, height: 30, texture: '255,255,255,255' });
+      const m2 = DC.store.addComp('texture', { x: 55, y: 20, width: 30, height: 30, texture: '255,255,255,255' });
+      DC.S.sel = [m1.id, m2.id];
+      DC.app.refreshAll();
+      const bulkInps = document.querySelectorAll('.inspector .multi-bulk-inp');
+      const mx = bulkInps[0];
+      const mw = bulkInps[2];
+      ok('多选 · 差异字段显示「多个值」占位，公共字段预填', !!mx && mx.placeholder === '多个值' && mx.value === '' && !!mw && mw.value === '30', (mx && mx.placeholder) + ' / width=' + (mw && mw.value));
+      if (mx) { mx.value = '40'; mx.dispatchEvent(new Event('change')); }
+      ok('多选 · 输入统一覆盖并一次撤销', DC.store.byId(m1.id).p.x === '40' && DC.store.byId(m2.id).p.x === '40' && DC.store.canUndo(),
+        DC.store.byId(m1.id).p.x + '/' + DC.store.byId(m2.id).p.x);
+      DC.store.undo();
+      DC.store.removeComps([m1.id, m2.id]);
+      DC.S.sel = []; DC.app.refreshAll();
+
+      // B-04 字段置顶 / 重置
+      localStorage.removeItem('dcstudio.insp.pins');
+      const fc = DC.store.addComp('texture', { x: 30, y: 30, width: 44, height: 44, texture: '255,255,255,255' });
+      DC.S.sel = [fc.id]; DC.app.refreshAll();
+      await sleep(30);
+      const fw = document.querySelector('.inspector .field-wrap[data-fkey="texture"]') || document.querySelector('.inspector .field-wrap');
+      const pinBtn = fw && fw.querySelector('.field-pin');
+      if (pinBtn) pinBtn.click();
+      await sleep(30);
+      const pins = JSON.parse(localStorage.getItem('dcstudio.insp.pins') || '{}');
+      ok('属性 · 字段可置顶并持久化', Object.keys(pins).some((k) => pins[k].length > 0), JSON.stringify(pins).slice(0, 80));
+      const beforeW = fc.p.texture;
+      const rstBtn = document.querySelector('.inspector .field-wrap[data-fkey="texture"] .field-reset');
+      if (rstBtn) rstBtn.click();
+      await sleep(30);
+      ok('属性 · 字段重置为默认且可撤销', !!rstBtn && fc.p.texture !== beforeW && DC.store.canUndo(), beforeW + ' → ' + fc.p.texture);
+      DC.store.removeComps([fc.id]); DC.store.undo();
+      DC.store.undo(); DC.S.sel = []; DC.app.refreshAll();
+      localStorage.removeItem('dcstudio.insp.pins');
+
+      // B-05 项目标签 / 元数据
+      const pid = DC.projects.active().id;
+      const metaOk = await DC.projects.updateProjectMeta(pid, { tags: ['测试', '发布'] });
+      ok('项目中心 · 标签写入项目元数据', metaOk && ((await DC.projects.list()).find((x) => x.id === pid).tags || []).length === 2);
+
+      // F-02 发布自动修复
+      const fxDoc = DC.store.doc();
+      const fxComp = DC.store.addComp('texture', { x: 20, y: 20, width: 20, height: 20, texture: '255,255,255,255', texts: ['§z测试'] });
+      fxComp.p.minDistanceX = 5; fxComp.p.maxDistanceX = 2; fxComp.p.distanceX = 9;
+      fxDoc.props.priority = 9; fxDoc.imports = ['某界面.yml'];
+      const fxRes = DC.audit.autoFixAll();
+      ok('发布检查 · 自动修复 priority/扩展名/距离/非法颜色码', fxRes.count >= 4 && fxDoc.props.priority === 5 && fxDoc.imports[0] === '某界面'
+        && fxComp.p.distanceX === 5 && fxComp.p.texts[0] === '测试', fxRes.count + ' 项：' + fxRes.fixes.slice(0, 4).join('；'));
+      DC.store.removeComps([fxComp.id]);
+      DC.store.undo();
+      DC.app.refreshAll();
+
+      // F-04 设计令牌
+      const prj = DC.projects.active();
+      if (!Array.isArray(prj.tokens)) prj.tokens = [];
+      prj.tokens.push({ id: 'tk_test', name: '测试主色', kind: 'color', value: '10,20,30,255' });
+      ok('设计令牌 · {{令牌名}} 导出/预览展开为字面量', DC.project.constExpand('{{测试主色}}', 'export') === '10,20,30,255'
+        && DC.project.constExpand('{{测试主色}}', 'eval') === '10,20,30,255', DC.project.constExpand('{{测试主色}}', 'export'));
+      prj.tokens.pop();
+
+      // F-01 多分辨率并排预览
+      const mresHtml = DC.exportPreview.buildResDocument(DC.store.doc());
+      ok('多分辨率预览 · 生成 4 档逻辑画布文档', mresHtml.includes('mr-stage') && mresHtml.includes('640 × 360') && (mresHtml.match(/<section/g) || []).length === 4, mresHtml.length + ' 字节');
+      DC.exportPreview.multiResDialog(DC.store.doc());
+      ok('多分辨率预览 · 弹窗渲染 4 个 iframe', document.querySelectorAll('#modal-root iframe.mr-frame').length === 4);
+      DC.modal.close();
+
+      // 项目中心视图切换
+      DC.launcher.showLauncher(); await sleep(60);
+      ok('项目中心 · 卡片 ⋯ 菜单与视图切换存在', !!document.querySelector('.lv-card-menu-btn') && !!document.querySelector('.lv-view-toggle'));
+      const listBtn = Array.from(document.querySelectorAll('.lv-view-toggle button')).find((b) => b.textContent === '列表');
+      if (listBtn) listBtn.click();
+      await sleep(80);
+      ok('项目中心 · 列表视图生效', !!document.querySelector('.lv-grid.list'));
+      const gridBtn = Array.from(document.querySelectorAll('.lv-view-toggle button')).find((b) => b.textContent === '卡片');
+      if (gridBtn) gridBtn.click();
+      await sleep(80);
+      const tagChip = Array.from(document.querySelectorAll('.lv-tag-chip')).find((b) => b.textContent.includes('测试'));
+      ok('项目中心 · 标签筛选条渲染', !!tagChip);
+      try { localStorage.removeItem('dcstudio.projTags'); } catch (e) {}
+      DC.launcher.showEditor(); DC.workspaces.show('design', false);
+      await sleep(40);
+
+      // 越界角标
+      const far = DC.store.addComp('texture', { x: 9999, y: 9999, width: 10, height: 10, texture: '255,255,255,255' });
+      DC.render.draw();
+      const node = document.querySelector('.comp[data-id="' + far.id + '"]');
+      ok('越界组件显示问题角标', !!node && !!node.querySelector('.issue-badge'), node && node.querySelector('.issue-badge') ? node.querySelector('.issue-badge').title : '无');
+      DC.store.removeComps([far.id]);
+      DC.app.refreshAll();
+      return out;
+    })()`);
+    res.forEach((r) => check(r.n, r.c, r.d));
+    // 引导自动触发受控：带跳过标记时不出现
+    const noTour = await win.webContents.executeJavaScript('(() => { DC.tour.maybeStart(); return !DC.tour.isActive(); })()');
+    check('已标记 tourDone 时不再自动引导', !!noTour);
+  } catch (e) {
+    check('验收脚本执行', false, e && e.stack || e);
+  }
+  const txt = lines.join('\n');
+  console.log(txt);
+  console.log('V1-CHECK ' + pass + '/' + (pass + fail));
+  try { server.close(); } catch (e) { /* ignore */ }
+  app.exit(fail ? 1 : 0);
+});
