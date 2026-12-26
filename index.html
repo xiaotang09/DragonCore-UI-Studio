@@ -156,33 +156,25 @@
 
         <div class="tool-card">
           <h4>槽位网格</h4>
+          <div class="hint">不选组件时居中在画布；选中一个底图组件（非槽位）时在它里面居中。起始编号重复会自动顺延，组件名会自动去重。</div>
           <div class="row">
             <label>列</label><input type="number" id="grid-cols" value="9" min="1" max="20">
             <label>行</label><input type="number" id="grid-rows" value="6" min="1" max="20">
           </div>
           <div class="row">
-            <label>间距</label><input type="number" id="grid-gap" value="18">
-            <label>格大小</label><input type="number" id="grid-size" value="16">
+            <label title="相邻格子左上角的距离（含格子本身）；16 格配 18 格距 = 2px 间隙">格距</label><input type="number" id="grid-gap" value="18" min="4" max="128">
+            <label title="每个槽位的宽高">格大小</label><input type="number" id="grid-size" value="16" min="4" max="64">
           </div>
           <div class="row">
-            <label>起点 ID</label><input type="number" id="grid-start" value="9">
+            <label title="第一个槽位的编号，之后按行→列递增">起点编号</label><input type="number" id="grid-start" value="9" min="0" max="99999">
           </div>
           <div class="row">
             <label>前缀</label><input type="text" id="grid-prefix" value="container_">
           </div>
           <label class="chk"><input type="checkbox" id="grid-scale" checked> 槽位缩放 1.55</label>
           <label class="chk"><input type="checkbox" id="grid-bg" checked> 生成格子背景</label>
+          <div class="hint grid-preview" id="grid-preview"></div>
           <button class="btn primary block" id="btn-gen-grid">生成槽位网格</button>
-        </div>
-
-        <div class="tool-card">
-          <h4>九宫格切图</h4>
-          <div class="hint">选中一张贴图组件后切成 9 块（四角固定、四边与中心拉伸），导出的是标准组件，龙核直接认</div>
-          <div class="row">
-            <label>上/下</label><input type="number" id="s9-tb" value="4" min="0">
-            <label>左/右</label><input type="number" id="s9-lr" value="4" min="0">
-          </div>
-          <button class="btn block" id="btn-slice9">切成九宫格</button>
         </div>
 
         <div class="tool-card">
@@ -353,46 +345,57 @@
         <section class="ws-panel"><div class="ws-panel-head"><h2>资源入口</h2></div><div class="ws-action-list">
           <button data-project-tab="textures"><b>项目贴图素材</b><span>查看项目资源清单和引用情况</span></button>
           <button data-project-tab="library"><b>全局资源库</b><span>跨项目复用字体、贴图与资源</span></button>
-          <button data-command="btn-slice9"><b>九宫格切图</b><span>先将贴图组件转换为可拉伸的九宫格</span></button>
           <button data-workspace-target="design"><b>返回画布</b><span>把素材拖入界面或双击放到画布中央</span></button>
         </div></section>
       </div>
     </section>
 
     <section class="workspace-page" id="workspace-logic" role="tabpanel" aria-labelledby="workspace-tab-logic" hidden>
-      <header class="ws-page-head"><div><p class="ws-eyebrow">项目逻辑</p><h1>逻辑、规则与复用</h1><p>跨界面维护变量和跳转，在项目层维护共享数据；当前界面的网格与槽位规则也集中在这里。</p></div><button class="btn" data-command="btn-vars">变量与引用</button></header>
+      <header class="ws-page-head"><div><p class="ws-eyebrow">项目逻辑</p><h1>逻辑与数据</h1><p>变量与引用直接列在这里：搜索、展开引用、一键重命名、点击跳到组件。共享数据和常用工具收进下面的标签页，找起来更快。</p></div></header>
       <div class="ws-stat-grid">
         <div class="ws-stat"><span>配置文件</span><b id="ws-doc-count">0</b><small>当前项目全部界面</small></div>
         <div class="ws-stat"><span>动作触发器</span><b id="ws-action-count">0</b><small>组件与界面触发器总数</small></div>
         <div class="ws-stat"><span>动画组件</span><b id="ws-anim-count">0</b><small>含关键帧动画的组件</small></div>
       </div>
-      <div class="ws-card-grid">
-        <section class="ws-panel"><h2>共享数据</h2><p class="hint">修改后对所有配置文件生效</p><div class="ws-action-list">
-          <button data-project-tab="constants"><b>常量与数值表</b><span>集中维护表达式使用的数值</span></button>
-          <button data-project-tab="theme"><b>主题配色</b><span>统一项目色彩与颜色码</span></button>
-          <button data-project-tab="fonts"><b>字体</b><span>管理项目可用字体资源</span></button>
-        </div></section>
-        <section class="ws-panel"><h2>共享规则</h2><p class="hint">槽位、函数与默认值属于项目层</p><div class="ws-action-list">
-          <button data-project-tab="slots"><b>共享槽位</b><span>维护跨界面使用的槽位定义</span></button>
-          <button data-project-tab="funcs"><b>共享函数</b><span>复用 Functions 代码片段</span></button>
-          <button data-project-tab="defaults"><b>默认设置</b><span>新建界面的画布与匹配默认值</span></button>
-        </div></section>
-        <section class="ws-panel"><h2>当前界面</h2><p class="hint">布局生成与额外槽位登记</p><div class="ws-action-list">
-          <button data-command="btn-gen-grid"><b>生成槽位网格</b><span>按行列、间距和前缀批量生成</span></button>
-          <button data-command="btn-slice9"><b>九宫格切图</b><span>把贴图拆成标准拉伸组件</span></button>
-          <button data-command="btn-add-slotcfg"><b>额外槽位规则</b><span>登记非 container_ 开头的槽位</span></button>
-        </div></section>
-        <section class="ws-panel"><h2>跨界面分析</h2><p class="hint">先定位影响范围，再批量修改</p><div class="ws-action-list">
-          <button data-command="btn-open-findbar"><b>全局查找替换</b><span>文本、组件名、槽位名与表达式</span></button>
-          <button data-command="btn-jumpgraph"><b>跳转关系图</b><span>检查入口、死链和孤立界面</span></button>
-          <button data-command="btn-vars"><b>变量与引用</b><span>读写计数、来源预警和跨界面重命名</span></button>
-        </div></section>
-        <section class="ws-panel"><h2>复用资产</h2><p class="hint">把成熟组件和界面保存成模板</p><div class="ws-action-list">
-          <button data-command="btn-favorites"><b>组件收藏夹</b><span>保存组件、后代和动画</span></button>
-          <button data-command="btn-uitpl"><b>界面模板库</b><span>复用完整界面结构与规则</span></button>
-          <button data-command="btn-batch"><b>批量操作中心</b><span>按作用域和配置一次处理</span></button>
-        </div></section>
+      <div class="ws-logic-tabs" id="ws-logic-tabs" role="tablist" aria-label="逻辑工作台">
+        <button type="button" class="btn sm primary" data-logic-tab="vars" role="tab" aria-selected="true">变量与引用</button>
+        <button type="button" class="btn sm ghost" data-logic-tab="data" role="tab" aria-selected="false">共享数据</button>
+        <button type="button" class="btn sm ghost" data-logic-tab="tools" role="tab" aria-selected="false">规则与工具</button>
       </div>
+      <section class="ws-logic-panel" data-logic-panel="vars">
+        <div id="ws-vars-workbench" class="ws-vars-workbench"><p class="hint">正在扫描变量…</p></div>
+      </section>
+      <section class="ws-logic-panel" data-logic-panel="data" hidden>
+        <div class="ws-card-grid ws-card-grid-2">
+          <section class="ws-panel"><h2>共享数据</h2><p class="hint">修改后对所有配置文件生效</p><div class="ws-action-list">
+            <button data-project-tab="constants"><b>常量与数值表</b><span>集中维护表达式使用的数值</span></button>
+            <button data-project-tab="theme"><b>主题配色</b><span>统一项目色彩与颜色码</span></button>
+            <button data-project-tab="fonts"><b>字体</b><span>管理项目可用字体资源</span></button>
+          </div></section>
+          <section class="ws-panel"><h2>共享规则</h2><p class="hint">槽位、函数与默认值属于项目层</p><div class="ws-action-list">
+            <button data-project-tab="slots"><b>共享槽位</b><span>维护跨界面使用的槽位定义</span></button>
+            <button data-project-tab="funcs"><b>共享函数</b><span>复用 Functions 代码片段</span></button>
+            <button data-project-tab="defaults"><b>默认设置</b><span>新建界面的画布与匹配默认值</span></button>
+          </div></section>
+        </div>
+      </section>
+      <section class="ws-logic-panel" data-logic-panel="tools" hidden>
+        <div class="ws-card-grid">
+          <section class="ws-panel"><h2>跨界面分析</h2><p class="hint">先定位影响范围，再批量修改</p><div class="ws-action-list">
+            <button data-command="btn-open-findbar"><b>全局查找替换</b><span>文本、组件名、槽位名与表达式</span></button>
+            <button data-command="btn-jumpgraph"><b>跳转关系图</b><span>检查入口、死链和孤立界面</span></button>
+            <button data-command="btn-batch"><b>批量操作中心</b><span>按作用域和配置一次处理</span></button>
+          </div></section>
+          <section class="ws-panel"><h2>当前界面</h2><p class="hint">布局工具与额外槽位登记</p><div class="ws-action-list">
+            <button data-command="btn-gen-grid"><b>生成槽位网格</b><span>按行列、步长和前缀批量生成</span></button>
+            <button data-command="btn-add-slotcfg"><b>额外槽位规则</b><span>登记非 container_ 开头的槽位</span></button>
+          </div></section>
+          <section class="ws-panel"><h2>复用资产</h2><p class="hint">把成熟组件和界面保存成模板</p><div class="ws-action-list">
+            <button data-command="btn-favorites"><b>组件收藏夹</b><span>保存组件、后代和动画</span></button>
+            <button data-command="btn-uitpl"><b>界面模板库</b><span>复用完整界面结构与规则</span></button>
+          </div></section>
+        </div>
+      </section>
     </section>
 
     <section class="workspace-page" id="workspace-run" role="tabpanel" aria-labelledby="workspace-tab-run" hidden>

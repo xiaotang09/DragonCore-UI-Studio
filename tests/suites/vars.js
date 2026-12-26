@@ -64,6 +64,29 @@ window.DC_TEST.suite('变量与引用', async (t) => {
   DC.modal.close();
   await new Promise((res) => setTimeout(res, 60));
 
+  /* ---------- 可内嵌变量工作台（mount）：搜索 / 快捷重命名 / 引用跳转 ---------- */
+  const wsBox = document.createElement('div');
+  wsBox.id = 'vars-mount-probe';
+  document.body.appendChild(wsBox);
+  DC.vars.mount(wsBox);
+  const inlineHeads = Array.from(wsBox.querySelectorAll('.vr-head'));
+  ok('变量工作台 · 可内嵌挂载（无需弹窗）', inlineHeads.length >= 2, String(inlineHeads.length));
+  const searchInp = wsBox ? wsBox.querySelector('.vr-search') : null;
+  if (searchInp) { searchInp.value = '铜币'; searchInp.dispatchEvent(new Event('input', { bubbles: true })); }
+  const visibleVars = wsBox ? Array.from(wsBox.querySelectorAll('.vr-var')).filter((x) => x.style.display !== 'none').map((x) => x.querySelector('.vr-head b').textContent) : [];
+  ok('变量工作台 · 搜索过滤', visibleVars.length === 1 && visibleVars[0] === '铜币', JSON.stringify(visibleVars));
+  if (searchInp) { searchInp.value = ''; searchInp.dispatchEvent(new Event('input', { bubbles: true })); }
+  const coinHead = wsBox ? Array.from(wsBox.querySelectorAll('.vr-head')).find((h) => h.querySelector('b') && h.querySelector('b').textContent === '铜币') : null;
+  ok('变量工作台 · 每个变量有快捷重命名按钮', !!coinHead && !!coinHead.querySelector('.vr-act'));
+  if (coinHead) coinHead.click();
+  await new Promise((res) => setTimeout(res, 20));
+  const inlineRefs = coinHead ? Array.from(coinHead.parentElement.querySelectorAll('.vr-refs .sd-file')) : [];
+  const writeRef = inlineRefs[0];
+  if (writeRef) writeRef.click();
+  await new Promise((res) => setTimeout(res, 60));
+  ok('变量工作台 · 点引用直接选中对应组件', DC.S.active === vp.id && DC.S.sel.length >= 1 && !!store.byId(DC.S.sel[0]), 'active=' + DC.S.active + ' / sel=' + DC.S.sel.length);
+  wsBox.remove();
+
   /* ---------- 清理 ---------- */
   await DC.projects.deleteConfig(vd.id);
   await DC.projects.deleteConfig(vp.id);

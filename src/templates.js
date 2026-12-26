@@ -220,45 +220,113 @@
   }
 
   /* ---------------- 槽位网格生成 ---------------- */
-  function genGrid(o) {
+  /* 槽位网格参数归一化（预览 / 生成共用）：不合法输入被夹到安全范围；格距至少等于格子尺寸。
+     avoidDuplicates=true 时，若起点编号与已有槽位冲突会自动向后找一段空闲编号，避免重复绑定同一个槽位。 */
+  function gridPlan(o) {
+    const opt = o || {};
     const d = store.doc();
-    if (!d) return;
-    const cols = Math.max(1, +o.cols || 9);
-    const rows = Math.max(1, +o.rows || 3);
-    const gap = +o.gap || 18;
-    const size = +o.size || 18;
-    const start = +o.startId || 0;
-    const prefix = o.prefix || 'container_';
-    const useScale = !!o.scale;
-    const anchor = o.anchor || null;   // 组件对象或 null
-
-    const baseX = anchor ? `\${A}.x+${o.ox}` : o.x;
-    const baseY = anchor ? `\${A}.y+${o.oy}` : o.y;
-    const A = anchor ? anchor.name : '';
-
-    const comps = [];
-    if (o.bg) {
-      comps.push(mk('格子底', 'texture', {
-        x: String(baseX).replace('${A}', A), y: String(baseY).replace('${A}', A),
-        width: cols * gap - (gap - size), height: rows * gap - (gap - size),
-        texture: '0,0,0,60'
-      }));
-    }
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const i = r * cols + c;
-        const px = anchor ? `${A}.x+${o.ox + c * gap}` : o.x + c * gap;
-        const py = anchor ? `${A}.y+${o.oy + r * gap}` : o.y + r * gap;
-        const p = {
-          x: px, y: py, width: size, height: size,
-          identifier: prefix + (start + i)
-        };
-        if (useScale) p.scale = 1.55;
-        comps.push(mk(`槽位_${start + i}`, 'slot', p));
+    const canvasW = (d && d.canvas && +d.canvas.w) || 480;
+    const canvasH = (d && d.canvas && +d.canvas.h) || 270;
+    const clamp = (v, dv, lo, hi) => {
+      let n = Math.round(Number(v));
+      if (!Number.isFinite(n)) n = dv;
+      return Math.max(lo, Math.min(hi, n));
+    };
+    const cols = clamp(opt.cols, 9, 1, 20);
+    const rows = clamp(opt.rows, 3, 1, 20);
+    const size = clamp(opt.size, 18, 4, 64);
+    let pitch = clamp(opt.gap, Math.min(128, size + 2), 4, 128);
+    if (pitch < size) pitch = size;
+    let startId = clamp(opt.startId, 0, 0, 99999);
+    const prefix = String(opt.prefix === undefined || opt.prefix === null ? 'container_' : opt.prefix).trim() || 'container_';
+    const slotCount = cols * rows;
+    let shifted = false;
+    let originalStart = startId;
+    if (opt.avoidDuplicates && d) {
+      const used = new Set();
+      (d.comps || []).forEach((c) => {
+        if (c && c.type === 'slot' && c.p && c.p.identifier !== undefined && c.p.identifier !== null) used.add(String(c.p.identifier));
+      });
+      const conflict = (s) => {
+        for (let i = 0; i < slotCount; i++) if (used.has(prefix + (s + i))) return true;
+        return false;
+      };
+      if (conflict(startId)) {
+        let s = startId, guard = 0;
+        while (conflict(s) && guard < 100000) { s++; guard++; }
+        if (guard < 100000) { startId = s; shifted = s !== originalStart; }
       }
     }
-    store.addComps(comps);
-    DC.toast(`已生成 ${cols}×${rows} = ${comps.length} 个槽位`, 'ok');
+    const gridW = (cols - 1) * pitch + size;
+    const gridH = (rows - 1) * pitch + size;
+    return {
+      cols: cols, rows: rows, size: size, pitch: pitch, gap: pitch - size,
+      startId: startId, originalStart: originalStart, shifted: shifted,
+      prefix: prefix, slotCount: slotCount, gridW: gridW, gridH: gridH,
+      canvasW: canvasW, canvasH: canvasH,
+      anchor: opt.anchor || null, bg: !!opt.bg, scale: !!opt.scale
+    };
+  }
+
+  function genGrid(o) {
+    const d = store.doc();
+    if (!d) return null;
+    const opt = o || {};
+    const plan = gridPlan(opt);
+    const anchor = plan.anchor;
+    const off = (n) => (n >= 0 ? '+' + n : String(n));
+    let ox = null, oy = null, baseX = null, baseY = null;
+    if (anchor) {
+      let bw = 0, bh = 0;
+      try {
+        const bx = DC.render && DC.render.visualBox ? DC.render.visualBox(anchor) : null;
+        if (bx) { bw = Number(bx.w) || 0; bh = Number(bx.h) || 0; }
+      } catch (e) { /* ignore */ }
+      ox = (opt.ox !== undefined && opt.ox !== null) ? Math.round(Number(opt.ox) || 0) : Math.round((bw - plan.gridW) / 2);
+      oy = (opt.oy !== undefined && opt.oy !== null) ? Math.round(Number(opt.oy) || 0) : Math.round((bh - plan.gridH) / 2);
+    } else {
+      baseX = (opt.x !== undefined && opt.x !== null && opt.x !== '') ? opt.x : Math.round((plan.canvasW - plan.gridW) / 2);
+      baseY = (opt.y !== undefined && opt.y !== null && opt.y !== '') ? opt.y : Math.round((plan.canvasH - plan.gridH) / 2);
+    }
+
+    /* 组件名必须唯一：重复生成时给已有名字加 _2 / _3，避免同界面重名 */
+    const usedNames = new Set((d.comps || []).map((c) => c.name));
+    const uniqName = (base) => {
+      let nm = base, k = 2;
+      while (usedNames.has(nm)) nm = base + '_' + (k++);
+      usedNames.add(nm);
+      return nm;
+    };
+
+    const comps = [];
+    if (plan.bg) {
+      const pb = { width: plan.gridW, height: plan.gridH, texture: '0,0,0,60' };
+      if (anchor) { pb.x = anchor.name + '.x' + off(ox); pb.y = anchor.name + '.y' + off(oy); }
+      else { pb.x = baseX; pb.y = baseY; }
+      comps.push(mk(uniqName('格子底'), 'texture', pb));
+    }
+    for (let r = 0; r < plan.rows; r++) {
+      for (let c = 0; c < plan.cols; c++) {
+        const i = r * plan.cols + c;
+        const px = anchor ? anchor.name + '.x' + off(ox + c * plan.pitch) : baseX + c * plan.pitch;
+        const py = anchor ? anchor.name + '.y' + off(oy + r * plan.pitch) : baseY + r * plan.pitch;
+        const p = { x: px, y: py, width: plan.size, height: plan.size, identifier: plan.prefix + (plan.startId + i) };
+        if (plan.scale) p.scale = 1.55;
+        comps.push(mk(uniqName('槽位_' + (plan.startId + i)), 'slot', p));
+      }
+    }
+    if (!comps.length) return null;
+    store.addComps(comps, '生成槽位网格 ' + plan.cols + '×' + plan.rows);
+    const outOfCanvas = !anchor && (baseX < 0 || baseY < 0 || baseX + plan.gridW > plan.canvasW || baseY + plan.gridH > plan.canvasH);
+    DC.toast('已生成 ' + plan.cols + '×' + plan.rows + ' = ' + plan.slotCount + ' 个槽位'
+      + (plan.bg ? ' + 格子底' : '')
+      + (plan.shifted ? '；编号重复，起点已顺延为 ' + plan.startId : '')
+      + (outOfCanvas ? '；部分在画布外' : ''), 'ok');
+    return Object.assign({}, plan, {
+      anchor: anchor ? anchor.name : '',
+      x: anchor ? null : baseX, y: anchor ? null : baseY,
+      outOfCanvas: outOfCanvas, total: comps.length, slots: plan.slotCount
+    });
   }
 
   /* ---------------- 箱子 / 容器模板 ---------------- */
@@ -744,5 +812,5 @@
     DC.toast('已套用「' + TEMPLATE_NAMES[kind] + '」布局', 'ok');
   }
 
-  DC.templates = { backpack, esc, chest, shop, quest, hudDemo, demoProject, menu, hud, blank, genGrid, wizard, create, applyToCurrent, importSample, NAMES: TEMPLATE_NAMES };
+  DC.templates = { backpack, esc, chest, shop, quest, hudDemo, demoProject, menu, hud, blank, genGrid, gridPlan, wizard, create, applyToCurrent, importSample, NAMES: TEMPLATE_NAMES };
 })();

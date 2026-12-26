@@ -1416,17 +1416,9 @@
       ok('文本按 length 折行', el && el.style.width === '40px', el ? el.style.width + ' / ' + el.style.whiteSpace : 'no el');
     }
 
-    // ---- 九宫格 ----
+    // ---- 九宫格切图已按要求移除 ----
     {
-      const d = store.doc();
-      const tex = store.createComp('texture', { x: 10, y: 150, width: 32, height: 32, texture: '9,9,9,255', textureWidth: 16, textureHeight: 16 });
-      tex.name = '九宫源';
-      d.comps.push(tex);
-      const parts = DC.render.slice9(tex, 4, 4, 4, 4);
-      ok('九宫格切成 9 块', parts.length === 9, parts.length + ' 块');
-      const totalW = Math.max.apply(null, parts.map((p) => p.p.x + p.p.width)) - Math.min.apply(null, parts.map((p) => p.p.x));
-      ok('九宫格宽度还原', Math.abs(totalW - 32) <= 2, '宽 ' + totalW);
-      ok('九宫格 UV 正确', parts[0].p.u === 0 && parts[8].p.u === 12, 'u=' + parts[0].p.u + ',' + parts[8].p.u);
+      ok('九宫格切图已移除（无入口与旧 API）', !document.getElementById('btn-slice9') && typeof DC.render.slice9 === 'undefined');
     }
 
     // ---- 文本替换 ----

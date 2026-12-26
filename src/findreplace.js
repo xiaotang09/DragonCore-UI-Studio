@@ -130,6 +130,8 @@
   function sc_cs() { const el = $('fr-sc-case'); return el ? !!el.checked : false; }
 
   function jumpTo(h) {
+    /* 从「逻辑与数据」的查找结果/变量引用跳转时必须先回设计画布，确保选中的组件可见 */
+    if (DC.app && DC.app.revealDesignForAdd) { try { DC.app.revealDesignForAdd(); } catch (e) { /* ignore */ } }
     DC.S.active = h.doc.id;
     DC.S.sel = h.comp ? [h.comp.id] : [];
     DC.app.refreshAll();

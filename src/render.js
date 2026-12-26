@@ -495,43 +495,6 @@
     return null;
   }
 
-  /* ---------------- 九宫格：把一张图切成 9 个组件 ---------------- */
-  function slice9(comp, top, right, bottom, left) {
-    const d = store.doc();
-    if (!d) return [];
-    const g = geomOf(comp);
-    const tw = evalNum(comp.p.textureWidth, 0, 0) || assets.get(comp.p.texture) && assets.get(comp.p.texture).w || g.w;
-    const th = evalNum(comp.p.textureHeight, 0, 0) || assets.get(comp.p.texture) && assets.get(comp.p.texture).h || g.h;
-    const p = comp.p;
-    const tex = p.texture || '';
-    const out = [];
-
-    // 目标尺寸按比例缩放
-    const sx = tw ? g.w / tw : 1;
-    const sy = th ? g.h / th : 1;
-    const cols = [left * sx, (tw - left - right) * sx, right * sx];
-    const rows = [top * sy, (th - top - bottom) * sy, bottom * sy];
-    const xs = [g.x, g.x + cols[0], g.x + cols[0] + cols[1]];
-    const ys = [g.y, g.y + rows[0], g.y + rows[0] + rows[1]];
-    const names = [['左上', '上边', '右上'], ['左边', '中心', '右边'], ['左下', '下边', '右下']];
-
-    for (let r = 0; r < 3; r++) {
-      for (let cc = 0; cc < 3; cc++) {
-        const srcW = [left, tw - left - right, right][cc];
-        const srcH = [top, th - top - bottom, bottom][r];
-        const c2 = store.createComp('texture', {
-          x: Math.round(xs[cc]), y: Math.round(ys[r]),
-          width: Math.max(1, Math.round(cols[cc])), height: Math.max(1, Math.round(rows[r])),
-          texture: tex, textureWidth: Math.round(srcW), textureHeight: Math.round(srcH),
-          u: Math.round([0, left, tw - right][cc]), v: Math.round([0, top, th - bottom][r])
-        });
-        c2.name = comp.name + '_' + names[r][cc];
-        out.push(c2);
-      }
-    }
-    return out;
-  }
-
   function applyZoom() {
     const d = store.doc();
     if (!d) return;
@@ -1368,7 +1331,7 @@
   DC.render = {
     init, draw, scheduleDraw, applyZoom, refreshSelection, geomOf, visualBox, layoutOf,
     evalNum, evalNumCheck, isExpr, shiftExpr, parseAnchorOff, invalidateValCache, cssColor, displayText, textLines, round, mcHtml,
-    slice9, parseSlice, fontFamily, drawGhosts, texturePaths, texturePreviewPath, zoomToSel,
+    parseSlice, fontFamily, drawGhosts, texturePaths, texturePreviewPath, zoomToSel,
     nodes, canvasW, canvasH, frameW, frameH, invalidateInner
   };
 })();

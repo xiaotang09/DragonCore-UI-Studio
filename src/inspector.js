@@ -827,29 +827,36 @@
     DC.modal.open({
       title: '批量生成槽位网格',
       body: (body) => {
-        body.appendChild(DC.modal.hint('按行×列批量生成槽位，自动命名（前缀+编号）与定位。选一个非槽位组件作锚点时，网格相对它摆放（父组件联动）。'));
-        const num = (val, set) => { const i = h('input'); i.type = 'number'; i.value = val; i.className = 'basis-num'; i.oninput = () => set(parseFloat(i.value) || 0); return i; };
+        body.appendChild(DC.modal.hint('按行×列批量生成槽位，自动命名（前缀+编号）并去重。不锚定时在画布居中；选一个非槽位组件作锚点时，在它里面居中（父组件联动）。起始编号与已有槽位重复会自动顺延。'));
+        let refreshPreview = () => {};
+        const num = (val, set) => { const i = h('input'); i.type = 'number'; i.value = val; i.className = 'basis-num'; i.oninput = () => { set(parseFloat(i.value) || 0); refreshPreview(); }; return i; };
         body.appendChild(row2('列数', num(st.cols, (v) => st.cols = v), '行数', num(st.rows, (v) => st.rows = v)));
-        body.appendChild(row2('间距', num(st.gap, (v) => st.gap = v), '槽位尺寸', num(st.size, (v) => st.size = v)));
-        body.appendChild(row2('起始编号', num(st.startId, (v) => st.startId = v), '名称前缀', (() => { const i = h('input'); i.type = 'text'; i.value = st.prefix; i.oninput = () => st.prefix = i.value; return i; })()));
+        body.appendChild(row2('格距（步长）', num(st.gap, (v) => st.gap = v), '槽位尺寸', num(st.size, (v) => st.size = v)));
+        body.appendChild(row2('起始编号', num(st.startId, (v) => st.startId = v), '名称前缀', (() => { const i = h('input'); i.type = 'text'; i.value = st.prefix; i.className = 'basis-num'; i.oninput = () => { st.prefix = i.value; refreshPreview(); }; return i; })()));
         const anchorSel = h('select'); anchorSel.className = 'select sm';
         const o0 = h('option', null, '不锚定（画布居中）'); o0.value = ''; anchorSel.appendChild(o0);
         comps.forEach((x) => { const o = h('option', null, x.name); o.value = x.name; anchorSel.appendChild(o); });
-        anchorSel.value = st.anchor; anchorSel.onchange = () => st.anchor = anchorSel.value;
+        anchorSel.value = st.anchor; anchorSel.onchange = () => { st.anchor = anchorSel.value; refreshPreview(); };
         const af = h('div', 'field'); af.appendChild(h('label', null, '锚点组件')); const ab = h('div', 'fin'); ab.appendChild(anchorSel); af.appendChild(ab); body.appendChild(af);
-        body.appendChild(switchRow('缩放 1.55', st.scale, (v) => st.scale = v, '槽位放大到 1.55 倍，匹配常见背包贴图'));
-        body.appendChild(switchRow('生成格子底', st.bg, (v) => st.bg = v, '在网格下铺一层半透明底'));
+        body.appendChild(switchRow('缩放 1.55', st.scale, (v) => { st.scale = v; refreshPreview(); }, '槽位放大到 1.55 倍，匹配常见背包贴图'));
+        body.appendChild(switchRow('生成格子底', st.bg, (v) => { st.bg = v; refreshPreview(); }, '在网格下铺一层半透明底'));
+        const pv = h('div', 'code-note'); pv.style.marginTop = '8px'; body.appendChild(pv);
+        refreshPreview = () => {
+          const anchor = st.anchor ? store.byName(st.anchor) : null;
+          const p = DC.templates.gridPlan(Object.assign({}, st, { anchor: anchor, avoidDuplicates: true }));
+          pv.textContent = '将生成 ' + p.cols + '×' + p.rows + ' = ' + p.slotCount + ' 个槽位 · 占 ' + p.gridW + '×' + p.gridH + 'px · '
+            + p.prefix + p.startId + ' ~ ' + p.prefix + (p.startId + p.slotCount - 1)
+            + (p.shifted ? ' · 起点编号重复，自动顺延' : '')
+            + (anchor ? ' · 锚定「' + anchor.name + '」内居中' : ' · 画布居中');
+        };
+        refreshPreview();
       },
       footer: (foot) => {
         const b = h('button', 'btn primary', '生成');
         b.onclick = () => {
           const anchor = st.anchor ? store.byName(st.anchor) : null;
-          DC.templates.genGrid({
-            cols: st.cols, rows: st.rows, gap: st.gap, size: st.size,
-            startId: st.startId, prefix: st.prefix, scale: st.scale, bg: st.bg,
-            anchor, ox: 8, oy: 8,
-            x: Math.round((d ? d.canvas.w : 480) / 2 - 81), y: Math.round((d ? d.canvas.h : 270) / 2 - 54)
-          });
+          const info = DC.templates.genGrid(Object.assign({}, st, { anchor: anchor, avoidDuplicates: true }));
+          if (!info) { DC.toast('先生成或打开一个界面', 'err'); return; }
           DC.modal.close(); DC.app.refreshAll();
         };
         foot.appendChild(b);

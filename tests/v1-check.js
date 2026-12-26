@@ -250,6 +250,60 @@ app.whenReady().then(async () => {
       DC.app.refreshAll();
       await sleep(20);
 
+      // 逻辑与数据：内嵌变量工作台 + 标签化收纳；九宫格切图入口移除
+      const lvTest = DC.store.addComp('label', { x: 2, y: 2, width: 40, height: 10, texts: ['{逻辑跳转变量}'] });
+      lvTest.name = '逻辑跳转标签';
+      lvTest.actions = { click: "方法.设置变量值('逻辑跳转变量', 1);" };
+      DC.app.refreshAll();
+      DC.workspaces.show('logic', false);
+      await sleep(80);
+      const ltab = (n) => document.querySelector('#ws-logic-tabs [data-logic-tab="' + n + '"]');
+      const lpanelOpen = (n) => { const p = document.querySelector('#workspace-logic [data-logic-panel="' + n + '"]'); return !!p && !p.hidden; };
+      ok('逻辑工作区默认内嵌变量工作台', DC.workspaces.current() === 'logic' && DC.workspaces.logicTab() === 'vars' && lpanelOpen('vars') && !!document.querySelector('#ws-vars-workbench .vr-top'));
+      ltab('data').click(); await sleep(30);
+      ok('逻辑工作区 · 共享数据标签页', DC.workspaces.logicTab() === 'data' && lpanelOpen('data') && !lpanelOpen('vars') && !!document.querySelector('[data-logic-panel="data"] [data-project-tab="constants"]'));
+      ltab('tools').click(); await sleep(30);
+      ok('逻辑工作区 · 规则与工具标签页', DC.workspaces.logicTab() === 'tools' && lpanelOpen('tools') && !lpanelOpen('data') && !!document.querySelector('[data-logic-panel="tools"] [data-command="btn-gen-grid"]'));
+      ltab('vars').click(); await sleep(30);
+      ok('逻辑工作区 · 切回变量与引用', DC.workspaces.logicTab() === 'vars' && lpanelOpen('vars') && !lpanelOpen('tools'));
+      const vbox = document.getElementById('ws-vars-workbench');
+      const vhead = vbox ? Array.from(vbox.querySelectorAll('.vr-head')).find((h) => h.querySelector('b') && h.querySelector('b').textContent === '逻辑跳转变量') : null;
+      if (vhead) vhead.click();
+      await sleep(20);
+      const vref = vhead ? vhead.parentElement.querySelector('.vr-refs .sd-file') : null;
+      if (vref) vref.click();
+      await sleep(60);
+      ok('逻辑工作台 · 点变量引用回到设计并选中组件', DC.workspaces.current() === 'design' && DC.S.sel.indexOf(lvTest.id) >= 0
+        && document.getElementById('workspace-design').hidden === false, DC.workspaces.current() + ' / sel=' + DC.S.sel.length);
+      DC.store.removeComps([lvTest.id]);
+      DC.workspaces.show('design', false);
+      DC.app.refreshAll();
+      await sleep(20);
+      ok('九宫格切图入口已移除', !document.getElementById('btn-slice9') && !document.querySelector('[data-command="btn-slice9"]') && typeof DC.render.slice9 === 'undefined');
+
+      // 槽位网格优化：画布居中 / 背景尺寸正确 / 组件名不重复 / 重复编号自动顺延
+      DC.workspaces.show('design', false);
+      await sleep(30);
+      const gdoc = DC.store.doc();
+      const gBefore = new Set(gdoc.comps.map((c) => c.id));
+      const g1 = DC.templates.genGrid({ cols: 4, rows: 2, gap: 18, size: 16, startId: 0, prefix: 'testgrid_', scale: false, bg: true, avoidDuplicates: true });
+      const gAfter1 = DC.store.doc().comps.filter((c) => !gBefore.has(c.id));
+      const gSlots1 = gAfter1.filter((c) => c.type === 'slot');
+      const gBg = gAfter1.find((c) => c.type === 'texture');
+      const gx = Math.round((gdoc.canvas.w - g1.gridW) / 2), gy = Math.round((gdoc.canvas.h - g1.gridH) / 2);
+      ok('槽位网格 · 自动画布居中 + 背景尺寸/数量正确', g1.gridW === 70 && g1.gridH === 34 && g1.slots === 8 && gSlots1.length === 8 && !!gBg
+        && gBg.p.width === 70 && gBg.p.height === 34 && DC.render.evalNum(gSlots1[0].p.x) === gx && DC.render.evalNum(gSlots1[0].p.y) === gy
+        && DC.render.evalNum(gBg.p.x) === gx && new Set(gAfter1.map((c) => c.name)).size === gAfter1.length,
+        JSON.stringify({ gridW: g1.gridW, gridH: g1.gridH, slots: g1.slots, bg: gBg && [gBg.p.x, gBg.p.y, gBg.p.width, gBg.p.height], first: gSlots1[0] && [gSlots1[0].p.x, gSlots1[0].p.y], origin: [gx, gy] }));
+      const g2 = DC.templates.genGrid({ cols: 4, rows: 2, gap: 18, size: 16, startId: 0, prefix: 'testgrid_', scale: false, bg: true, avoidDuplicates: true });
+      const gAfter2 = DC.store.doc().comps.filter((c) => !gBefore.has(c.id));
+      const namesAll = gAfter2.map((c) => c.name);
+      const idsAll = gAfter2.filter((c) => c.type === 'slot').map((c) => c.p.identifier);
+      ok('槽位网格 · 重复生成时编号顺延且组件名不重名', g2.shifted === true && g2.startId === 8 && idsAll.indexOf('testgrid_8') >= 0 && new Set(idsAll).size === idsAll.length
+        && new Set(namesAll).size === namesAll.length, JSON.stringify({ shifted: g2.shifted, start: g2.startId, ids: idsAll.slice(-3) }));
+      DC.store.removeComps(gAfter2.map((c) => c.id));
+      await sleep(20);
+
       // 懒加载：生产页初始未加载 mockup / favorites / samples
       ok('按需加载 · 初始未加载非首屏模块', typeof DC.mockup === 'undefined' && typeof DC.favorites === 'undefined' && typeof DC.samples === 'undefined',
         [typeof DC.mockup, typeof DC.favorites, typeof DC.samples].join('/'));

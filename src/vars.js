@@ -110,6 +110,8 @@
     if (!DC.findReplace || !DC.findReplace.jumpTo) return;
     const doc = store.docList().find((d) => d.id === ref.docId) || store.docList().find((d) => d.name === ref.doc);
     if (!doc) return;
+    /* 从逻辑页 / 变量管理器点引用时，先切回设计工作区，否则选中了组件却看不到 */
+    if (DC.app && DC.app.revealDesignForAdd) { try { DC.app.revealDesignForAdd(); } catch (e) { /* ignore */ } }
     let comp = null;
     const nm = /「([^」]+)」/.exec(ref.where || '');
     if (nm) comp = (doc.comps || []).find((c) => c.name === nm[1]) || null;
@@ -202,91 +204,175 @@
     return count;
   }
 
-  /* 管理器面板：变量清单 + 读写计数 + 状态标记 + 展开引用跳转 + 重命名 */
-  function managerDialog() {
+  /* 变量清单视图：弹窗管理器与「逻辑与数据」工作台共用。
+     container 内渲染 顶部统计/搜索/重新扫描 + 变量列表；数据签名未变时跳过重绘，输入搜索不会丢焦点。 */
+  function renderManager(container, opts) {
+    const o = opts || {};
+    if (!container) return;
     const sc = scanProject();
     const names = Object.keys(sc.vars).sort((a, b) => {
       const va = sc.vars[a], vb = sc.vars[b];
       return (vb.readNoSource - va.readNoSource) || (vb.reads.length - va.reads.length) || a.localeCompare(b);
     });
+    const bad = names.filter((n) => sc.vars[n].readNoSource).length;
+    const wo = names.filter((n) => sc.vars[n].writeOnly).length;
+    const sig = names.map((n) => {
+      const v = sc.vars[n];
+      return n + ':' + v.writes.length + ',' + v.reads.length + ',' + v.refreshes.length + ',' + v.dels.length + ',' + (v.readNoSource ? 1 : 0) + ',' + (v.writeOnly ? 1 : 0) + ','
+        + [].concat(v.writes, v.reads, v.refreshes, v.dels).map((r) => (r.docId || '') + (r.where || '')).join('|');
+    }).join('\n');
+    if (!o.force && container.dataset.vrSig === sig && container.querySelector('.vr-top')) return;
+    const oldSearch = container.querySelector('.vr-search');
+    const keepQuery = o.query !== undefined ? String(o.query) : (oldSearch ? oldSearch.value : '');
+    container.dataset.vrSig = sig;
+    container.innerHTML = '';
+
+    const top = document.createElement('div');
+    top.className = 'vr-top';
+    const sum = document.createElement('span');
+    sum.className = 'vr-sum';
+    sum.textContent = '共 ' + names.length + ' 个变量 · 只读没来源 ' + bad + ' · 只写不读 ' + wo;
+    top.appendChild(sum);
+    const search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'vr-search';
+    search.placeholder = '搜索变量名 / 界面 / 组件…';
+    search.setAttribute('aria-label', '搜索变量');
+    search.value = keepQuery;
+    top.appendChild(search);
+    const rescan = document.createElement('button');
+    rescan.type = 'button'; rescan.className = 'btn xs'; rescan.textContent = '重新扫描';
+    rescan.onclick = () => renderManager(container, { inModal: o.inModal, onChanged: o.onChanged, force: true });
+    top.appendChild(rescan);
+    container.appendChild(top);
+
+    const hint = document.createElement('div');
+    hint.className = 'hint';
+    hint.style.marginBottom = '8px';
+    hint.textContent = names.length
+      ? '扫描全项目的动作、文本、表达式与 Functions。点变量展开引用；点引用直接跳到对应组件并切回设计画布；每个变量右侧可一键重命名（全项目同步）。'
+      : "还没有扫到任何变量。写一句 方法.设置变量值('金币', 100) 或文本里用 {金币}，再回到这里查看。";
+    container.appendChild(hint);
+
+    const list = document.createElement('div');
+    list.className = 'vr-list';
+    container.appendChild(list);
+    const empty = document.createElement('div');
+    empty.className = 'vr-empty';
+    empty.textContent = '没有匹配的变量';
+    empty.style.display = 'none';
+    container.appendChild(empty);
+
+    names.forEach((nm) => {
+      const v = sc.vars[nm];
+      const sec = document.createElement('div');
+      sec.className = 'vr-var';
+      const refs = [].concat(v.writes, v.reads, v.refreshes, v.dels);
+      sec.dataset.q = (nm + ' ' + refs.map((r) => (r.doc || '') + ' ' + (r.where || '')).join(' ')).toLowerCase();
+      const head = document.createElement('div');
+      head.className = 'vr-head' + (v.readNoSource ? ' vr-bad' : '');
+      const nmEl = document.createElement('b');
+      nmEl.textContent = nm;
+      head.appendChild(nmEl);
+      const cnt = document.createElement('span');
+      cnt.className = 'vr-cnt';
+      cnt.textContent = '写 ' + v.writes.length + ' · 读 ' + v.reads.length + ' · 刷新 ' + v.refreshes.length + (v.dels.length ? ' · 删 ' + v.dels.length : '');
+      head.appendChild(cnt);
+      if (v.readNoSource) { const t = document.createElement('span'); t.className = 'vr-tag'; t.textContent = '只读没来源'; head.appendChild(t); }
+      if (v.writeOnly) { const t = document.createElement('span'); t.className = 'vr-tag dim'; t.textContent = '只写不读'; head.appendChild(t); }
+      const ren = document.createElement('button');
+      ren.type = 'button'; ren.className = 'btn xs ghost vr-act'; ren.textContent = '重命名';
+      ren.title = '全项目同步重命名「' + nm + '」';
+      ren.onclick = (e) => {
+        e.stopPropagation();
+        renameVarPrompt(nm, () => renderManager(container, { inModal: o.inModal, onChanged: o.onChanged, force: true, query: search.value }));
+      };
+      head.appendChild(ren);
+      head.title = '点击展开 / 收起引用清单';
+      const refBox = document.createElement('div');
+      refBox.className = 'vr-refs';
+      refBox.style.display = 'none';
+      let openState = false;
+      head.onclick = () => {
+        openState = !openState;
+        if (openState && !refBox.childNodes.length) {
+          v.writes.forEach((r) => refBox.appendChild(refRow(r, '写', 'vr-w', o.inModal)));
+          v.reads.forEach((r) => refBox.appendChild(refRow(r, '读', 'vr-r', o.inModal)));
+          v.refreshes.forEach((r) => refBox.appendChild(refRow(r, '刷', 'vr-f', o.inModal)));
+          v.dels.forEach((r) => refBox.appendChild(refRow(r, '删', 'vr-d', o.inModal)));
+        }
+        refBox.style.display = openState ? 'block' : 'none';
+      };
+      sec.appendChild(head); sec.appendChild(refBox);
+      list.appendChild(sec);
+    });
+
+    const apply = () => {
+      const q = search.value.trim().toLowerCase();
+      let visible = 0;
+      list.querySelectorAll('.vr-var').forEach((sec) => {
+        const on = !q || (sec.dataset.q || '').indexOf(q) >= 0;
+        sec.style.display = on ? '' : 'none';
+        if (on) visible++;
+      });
+      empty.style.display = visible ? 'none' : '';
+    };
+    search.addEventListener('input', apply);
+    if (keepQuery) apply();
+  }
+
+  async function renameVarPrompt(oldName, done) {
+    const old = String(oldName || '').trim();
+    if (!old) return;
+    const newName = await DC.inputDialog({ title: '重命名变量「' + old + '」', label: '新名字（全项目同步替换）', value: old });
+    if (!newName || !String(newName).trim()) return;
+    const nn = String(newName).trim();
+    if (nn === old) return;
+    try {
+      const n = renameVar(old, nn);
+      if (!n) { DC.toast('没找到引用（名字可能有转义）', 'warn'); return; }
+      DC.toast('已重命名：' + old + ' → ' + nn + '（替换 ' + n + ' 处）', 'ok');
+      if (typeof done === 'function') done(n);
+    } catch (e) {
+      DC.toast('重命名失败：' + ((e && e.message) || e), 'err');
+    }
+  }
+
+  function managerDialog() {
+    const names = Object.keys(scanProject().vars);
     DC.modal.open({
       title: '变量与引用 · ' + names.length + ' 个变量',
       wide: true,
       body: (body) => {
-        body.appendChild(DC.modal.hint('扫描所有 动作/文本/表达式/Functions 里的 设置变量值 / 取变量 / {占位} / $简写 / 更新变量值。点引用行跳到对应组件；「只读没来源」的变量在游戏里会一直显示空。'));
-        if (!names.length) {
-          body.appendChild(DC.modal.hint('还没扫到任何变量。写一句 方法.设置变量值(\'金币\', 100) 或文本里用 {金币} 再来看。'));
-        }
-        names.forEach((nm) => {
-          const v = sc.vars[nm];
-          const sec = document.createElement('div');
-          sec.className = 'vr-var';
-          const head = document.createElement('div');
-          head.className = 'vr-head' + (v.readNoSource ? ' vr-bad' : '');
-          head.appendChild(safeEl('b', '', nm));
-          head.appendChild(safeEl('span', 'vr-cnt', '写 ' + v.writes.length + ' · 读 ' + v.reads.length
-            + ' · 刷新 ' + v.refreshes.length + (v.dels.length ? ' · 删 ' + v.dels.length : '')));
-          if (v.readNoSource) head.appendChild(safeEl('span', 'vr-tag', '只读没来源'));
-          if (v.writeOnly) head.appendChild(safeEl('span', 'vr-tag dim', '只写不读'));
-          head.title = '点击展开引用清单';
-          const list = document.createElement('div');
-          list.className = 'vr-refs';
-          list.style.display = 'none';
-          let openState = false;
-          head.onclick = () => {
-            openState = !openState;
-            if (openState && !list.childNodes.length) {
-              v.writes.forEach((r) => list.appendChild(refRow(r, '写', 'vr-w')));
-              v.reads.forEach((r) => list.appendChild(refRow(r, '读', 'vr-r')));
-              v.refreshes.forEach((r) => list.appendChild(refRow(r, '刷', 'vr-f')));
-              v.dels.forEach((r) => list.appendChild(refRow(r, '删', 'vr-d')));
-            }
-            list.style.display = openState ? 'block' : 'none';
-          };
-          sec.appendChild(head);
-          sec.appendChild(list);
-          body.appendChild(sec);
-        });
+        const box = document.createElement('div');
+        box.className = 'vr-modal';
+        body.appendChild(box);
+        renderManager(box, { inModal: true });
       },
       footer: (foot) => {
-        const ren = document.createElement('button');
-        ren.className = 'btn sm';
-        ren.textContent = '重命名变量…';
-        ren.onclick = async () => {
-          const oldName = await DC.inputDialog({ title: '重命名变量', label: '现在的名字' });
-          if (!oldName || !oldName.trim()) return;
-          if (!sc.vars[oldName.trim()]) { DC.toast('没有扫到这个变量：' + oldName, 'err'); return; }
-          const newName = await DC.inputDialog({ title: '重命名变量', label: '改成', value: oldName.trim() });
-          if (!newName || !newName.trim() || newName.trim() === oldName.trim()) return;
-          try {
-            const n = renameVar(oldName.trim(), newName.trim());
-            DC.modal.close();
-            DC.toast(n ? '已替换 ' + n + ' 处引用' : '没找到引用（名字可能有转义）', n ? 'ok' : 'warn');
-          } catch (e) {
-            DC.toast('重命名失败：' + e.message, 'err');
-          }
-        };
         const closeBtn = document.createElement('button');
         closeBtn.className = 'btn sm primary';
         closeBtn.textContent = '关闭';
         closeBtn.onclick = () => DC.modal.close();
-        foot.appendChild(ren);
         foot.appendChild(closeBtn);
       }
     });
   }
 
-  function refRow(r, kind, cls) {
+  function refRow(r, kind, cls, inModal) {
     const row = document.createElement('div');
     row.className = 'sd-file';
-    row.appendChild(safeEl('span', 'vr-kind ' + cls, kind));
-    row.appendChild(safeEl('b', '', r.doc));
-    row.appendChild(safeEl('span', 'sd-dim', r.where));
-    row.onclick = () => jumpRef(r);
+    const k = document.createElement('span'); k.className = 'vr-kind ' + cls; k.textContent = kind; row.appendChild(k);
+    const b = document.createElement('b'); b.textContent = r.doc; row.appendChild(b);
+    const w = document.createElement('span'); w.className = 'sd-dim'; w.textContent = r.where; row.appendChild(w);
+    row.onclick = () => {
+      if (inModal) { try { DC.modal.close(); } catch (e) { /* ignore */ } }
+      jumpRef(r);
+    };
     row.style.cursor = 'pointer';
-    row.title = '点击跳转';
+    row.title = '点击跳到这个组件';
     return row;
   }
 
-  DC.vars = { scanProject, stats, renameVar, managerDialog, jumpRef };
+  DC.vars = { scanProject, stats, renameVar, managerDialog, jumpRef, mount: renderManager, renameVarPrompt };
 })();

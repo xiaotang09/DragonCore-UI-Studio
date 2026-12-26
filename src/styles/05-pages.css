@@ -1027,6 +1027,24 @@ body.theme-light .ctxmenu{box-shadow:0 12px 30px rgba(40,50,70,.22),0 0 0 1px rg
 .vr-kind{font-size:var(--fs-xs);border:1px solid var(--line);border-radius:3px;padding:1px 4px}
 .vr-w{color:#7ec97e}.vr-r{color:#6aa9e9}.vr-f{color:#e6b06a}.vr-d{color:#e08585}
 
+/* 逻辑与数据：内嵌变量工作台 + 标签化收纳 */
+.ws-logic-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.ws-logic-tabs .btn{min-width:92px;justify-content:center}
+.ws-logic-panel[hidden]{display:none}
+.ws-logic-panel .ws-card-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ws-vars-workbench{padding:14px 16px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:0 8px 22px rgba(0,0,0,.08)}
+.ws-vars-workbench .vr-list{max-height:50vh;overflow:auto;padding-right:4px}
+.vr-modal .vr-list{max-height:58vh;overflow:auto;padding-right:4px}
+.vr-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.vr-sum{font-size:var(--fs-sm);color:var(--muted);margin-right:auto}
+.vr-search{flex:0 1 260px;min-width:140px;padding:6px 9px;border:1px solid var(--line);border-radius:7px;background:var(--panel-2);color:var(--text);font-size:var(--fs-sm);outline:none}
+.vr-search:focus{border-color:var(--accent)}
+.vr-head .vr-act{margin-left:auto;flex:none}
+.vr-empty{padding:16px 10px;text-align:center;color:var(--muted);font-size:var(--fs-sm)}
+#grid-preview{margin:6px 0 8px;line-height:1.65}
+#grid-preview.bad{color:#e08585}
+@media (max-width:900px){.ws-logic-panel .ws-card-grid-2{grid-template-columns:1fr}}
+
 /* ============ 簇15 动画编辑器升级 ============ */
 .kf-gal{display:flex;flex-direction:column;gap:4px;margin:6px 0 2px}
 .kf-gal-lab{font-size:var(--fs-xs);color:var(--muted)}
@@ -1479,5 +1497,4 @@ button:disabled,.btn:disabled{opacity:.45;cursor:not-allowed}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
 }
-
 

@@ -15,12 +15,13 @@
   const META = {
     design: { title: '设计', actions: [['btn-new', '新建'], ['btn-import', '导入'], ['btn-export', '导出'], ['btn-zip', '打包']] },
     assets: { title: '资源', actions: [['btn-add-img', '导入素材'], ['btn-pack-import', '材质包补缺'], ['__project:textures', '项目资源']] },
-    logic: { title: '逻辑与数据', actions: [['btn-vars', '变量与引用'], ['btn-open-findbar', '查找替换'], ['__project:constants', '项目数据']] },
+    logic: { title: '逻辑与数据', actions: [['btn-open-findbar', '查找替换'], ['__project:constants', '项目数据']] },
     run: { title: '运行测试', actions: [['btn-sim', '运行面板'], ['btn-code', '打开方式'], ['__workspace:release', '发布检查']] },
     release: { title: '检查与发布', actions: [['btn-release', '发布检查'], ['btn-export', '导出 YML'], ['btn-zip', '项目发布包'], ['btn-project', '项目工作区']] }
   };
   let current = 'design';
   let leftTab = 'comps';
+  let logicTab = 'vars';
   let initialized = false;
 
   function text(id, value) {
@@ -40,6 +41,33 @@
     document.querySelectorAll('.tab-body').forEach((body) => { body.hidden = body.dataset.body !== name; });
     if (name === 'assets') DC.app.renderAssets();
     if (name === 'tools' && DC.app.renderSlotCfg) DC.app.renderSlotCfg();
+  }
+
+  /* 「逻辑与数据」工作台：变量与引用内嵌在页面里直接可用；共享数据 / 规则与工具分 tab 收纳，不再满屏按钮 */
+  function renderLogicPanel() {
+    if (current !== 'logic') return;
+    if (logicTab === 'vars') {
+      const box = $('ws-vars-workbench');
+      if (box && DC.vars && typeof DC.vars.mount === 'function') {
+        try { DC.vars.mount(box); }
+        catch (e) { box.textContent = '变量扫描失败：' + ((e && e.message) || e); }
+      }
+    }
+  }
+
+  function setLogicTab(name) {
+    if (name !== 'vars' && name !== 'data' && name !== 'tools') name = 'vars';
+    logicTab = name;
+    const tabs = Array.from(document.querySelectorAll('#ws-logic-tabs [data-logic-tab]'));
+    tabs.forEach((b) => {
+      const on = b.dataset.logicTab === name;
+      b.classList.toggle('primary', on);
+      b.classList.toggle('ghost', !on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.tabIndex = on ? 0 : -1;
+    });
+    document.querySelectorAll('#workspace-logic [data-logic-panel]').forEach((p) => { p.hidden = p.dataset.logicPanel !== name; });
+    renderLogicPanel();
   }
 
   function runCommand(command, source) {
@@ -159,6 +187,7 @@
        避免隐藏页面上的缩略图在每次事务里反复重建 */
     if (current === 'assets') paintAssetList(stats.assets);
     if (current === 'run') paintRuntime();
+    if (current === 'logic') renderLogicPanel();
     const preview = $('btn-preview-quick');
     if (preview) {
       preview.classList.toggle('on', !!S.preview);
@@ -239,11 +268,24 @@
     document.querySelectorAll('[data-project-action="snapshots"]').forEach((b) => {
       b.onclick = () => { if (DC.launcher && DC.launcher.snapshotDialog) DC.launcher.snapshotDialog(); };
     });
+    const logicTabs = Array.from(document.querySelectorAll('#ws-logic-tabs [data-logic-tab]'));
+    logicTabs.forEach((b, idx) => {
+      b.onclick = () => setLogicTab(b.dataset.logicTab);
+      b.onkeydown = (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+        e.preventDefault();
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? logicTabs.length - 1
+          : (idx + (e.key === 'ArrowRight' ? 1 : logicTabs.length - 1)) % logicTabs.length;
+        logicTabs[next].focus();
+        setLogicTab(logicTabs[next].dataset.logicTab);
+      };
+    });
+    setLogicTab(logicTab);
     const search = $('btn-command-search');
     if (search) search.onclick = () => { if (DC.cmdk) DC.cmdk.open(); };
     const saved = DC.prefs ? DC.prefs.get('activeWorkspace') : 'design';
     show(ORDER.indexOf(saved) >= 0 ? saved : 'design', false);
   }
 
-  DC.workspaces = { init, show, refresh, current: () => current, stats: projectStats, setLeftTab, leftTab: () => leftTab };
+  DC.workspaces = { init, show, refresh, current: () => current, stats: projectStats, setLeftTab, leftTab: () => leftTab, setLogicTab, logicTab: () => logicTab };
 })();

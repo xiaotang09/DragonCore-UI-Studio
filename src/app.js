@@ -596,6 +596,7 @@
     updateStatus();
     if (DC.launcher) DC.launcher.refreshSaveState();
     if (DC.workspaces) DC.workspaces.refresh();
+    try { updateGridPreview(); } catch (e) { /* ignore */ }
     if (DC.selbar) DC.selbar.refresh();
   }
   function refreshCanvas() {
@@ -617,6 +618,35 @@
       DC.workspaces.show('design');
       if (keepTab && keepTab !== 'comps' && DC.workspaces.setLeftTab) DC.workspaces.setLeftTab(keepTab);
     } catch (e) { /* ignore */ }
+  }
+
+  /* 槽位网格：左栏输入 → 实时预览；锚点只认单个非槽位组件（底图/分组），避免误把已有槽位当锚点 */
+  function gridParams() {
+    const val = (id) => { const e = $(id); return e ? e.value : ''; };
+    const chk = (id) => { const e = $(id); return !!(e && e.checked); };
+    const sel = store.selected();
+    const anchor = sel.length === 1 && sel[0].type !== 'slot' ? sel[0] : null;
+    return {
+      cols: +val('grid-cols'), rows: +val('grid-rows'),
+      gap: +val('grid-gap'), size: +val('grid-size'),
+      startId: +val('grid-start'), prefix: val('grid-prefix'),
+      scale: chk('grid-scale'), bg: chk('grid-bg'),
+      anchor: anchor, avoidDuplicates: true
+    };
+  }
+
+  function updateGridPreview() {
+    const box = $('grid-preview');
+    if (!box || !DC.templates || typeof DC.templates.gridPlan !== 'function' || !$('grid-cols')) return;
+    const p = DC.templates.gridPlan(gridParams());
+    const bits = [];
+    bits.push('将生成 ' + p.cols + '×' + p.rows + ' = ' + p.slotCount + ' 个槽位' + (p.bg ? ' + 格子底' : ''));
+    bits.push('占 ' + p.gridW + '×' + p.gridH + ' px · ' + p.prefix + p.startId + ' ~ ' + p.prefix + (p.startId + p.slotCount - 1));
+    if (p.shifted) bits.push('起点编号重复 → 自动顺延到 ' + p.startId);
+    const overflow = !p.anchor && (p.gridW > p.canvasW || p.gridH > p.canvasH);
+    bits.push(p.anchor ? ('锚定「' + (p.anchor.name || '选中组件') + '」内居中') : (overflow ? '超出画布，不会居中' : '画布居中'));
+    box.textContent = bits.join(' · ');
+    box.classList.toggle('bad', overflow);
   }
 
   function syncDocSelect() {
@@ -2572,30 +2602,6 @@
       }
     };
 
-    /* 九宫格切图 */
-    const s9 = $('btn-slice9');
-    if (s9) s9.onclick = () => {
-      const c = S.sel.length === 1 ? store.byId(S.sel[0]) : null;
-      if (!c || c.type !== 'texture') { DC.toast('先在画布上选中一个图片组件', 'err'); return; }
-      if (!c.p.texture || DC.assets.isColor(c.p.texture)) { DC.toast('这个组件还没设贴图（或贴图是纯色）', 'err'); return; }
-      if (DC.assets.isFont(c.p.texture)) { DC.toast('这是字体文件，不是贴图', 'err'); return; }
-      const tb = Math.max(0, parseInt(($('s9-tb') || {}).value, 10) || 0);
-      const lr = Math.max(0, parseInt(($('s9-lr') || {}).value, 10) || 0);
-      if (!tb && !lr) { DC.toast('上下和左右至少要有一个大于 0', 'err'); return; }
-      const parts = DC.render.slice9(c, tb, lr, tb, lr);
-      if (!parts.length) { DC.toast('切图失败，检查贴图尺寸与原图宽高', 'err'); return; }
-      const oldName = c.name;
-      store.transaction(() => {
-        const d = store.doc();
-        d.comps = d.comps.filter((x) => x.id !== c.id);
-        parts.forEach((p) => d.comps.push(p));
-      }, '九宫格切图 ' + oldName);
-      S.sel = parts.map((p) => p.id);
-      revealDesignForAdd();
-      DC.app.refreshAll();
-      DC.toast('已把「' + oldName + '」切成 9 块，Ctrl+Z 可撤销', 'ok');
-    };
-
     /* 主题快速面板 */
     const th = $('btn-theme');
     if (th) th.onclick = () => openThemeMenu(th);
@@ -2790,20 +2796,20 @@
     if (arrayBtn) arrayBtn.onclick = () => DC.ops.arrayDialog();
 
     $('btn-gen-grid').onclick = () => {
-      const sel = store.selected();
-      const anchor = sel.length === 1 ? sel[0] : null;
-      const d = store.doc();
-      DC.templates.genGrid({
-        cols: +$('grid-cols').value, rows: +$('grid-rows').value,
-        gap: +$('grid-gap').value, size: +$('grid-size').value,
-        startId: +$('grid-start').value, prefix: $('grid-prefix').value,
-        scale: $('grid-scale').checked, bg: $('grid-bg').checked,
-        anchor, ox: 8, oy: 8,
-        x: Math.round(d.canvas.w / 2 - 81), y: Math.round(d.canvas.h / 2 - 54)
-      });
+      const info = DC.templates.genGrid(gridParams());
+      if (!info) { DC.toast('先生成或打开一个界面', 'err'); return; }
       revealDesignForAdd();
       DC.app.refreshAll();
     };
+    ['grid-cols', 'grid-rows', 'grid-gap', 'grid-size', 'grid-start', 'grid-prefix'].forEach((id) => {
+      const el = $(id);
+      if (el) el.addEventListener('input', updateGridPreview);
+    });
+    ['grid-scale', 'grid-bg'].forEach((id) => {
+      const el = $(id);
+      if (el) el.addEventListener('change', updateGridPreview);
+    });
+    updateGridPreview();
 
     $('btn-add-slotcfg').onclick = () => { openSlotCfgEditor(''); };
 
