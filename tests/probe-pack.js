@@ -83,7 +83,7 @@ app.whenReady().then(async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
   packAssets.register(ipcMain, dialog, fs, () => win);
-  const win = new BrowserWindow({ show: true, width: 1280, height: 900, webPreferences: { preload: path.join(ROOT, 'preload.js'), backgroundThrottling: false } });
+    const win = new BrowserWindow({ show: true, width: 1280, height: 900, icon: path.join(ROOT, 'build', 'icon.ico'), webPreferences: { preload: path.join(ROOT, 'preload.js'), backgroundThrottling: false } });
   await win.loadURL('http://127.0.0.1:' + port + '/tests/probe-pack.html');
   await win.webContents.executeJavaScript('window.__DCPackDir = ' + JSON.stringify(pack) + '; 1');
   /* 等探针全流程跑完 */

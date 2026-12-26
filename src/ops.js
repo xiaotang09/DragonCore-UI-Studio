@@ -173,6 +173,8 @@
     if (!ids.length) { DC.toast('先选中要阵列的组件', 'err'); return; }
     const box = DC.interact.bounds(ids);
     if (!box) { DC.toast('选中的组件没有可用尺寸', 'err'); return; }
+    /* 阵列工作台挂在画布 #stage 上：从资源页左栏工具打开时先回到设计工作区（保留左栏 tab），否则看不到面板与预览 */
+    if (DC.app && DC.app.revealDesignForAdd) DC.app.revealDesignForAdd();
     const stage = document.getElementById('stage');
     if (!stage) { arrayCopy({ rows: 2, cols: 2, gapX: box.w, gapY: box.h }); return; }
 

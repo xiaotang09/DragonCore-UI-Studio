@@ -114,12 +114,26 @@
     opt = opt || {};
     return new Promise((resolve) => {
       let settled = false;
+      let timer = 0;
+      let onAbort = null;
       const done = (v) => {
         if (settled) return;
         settled = true;
+        if (timer) { clearTimeout(timer); timer = 0; }
+        if (onAbort && opt.signal) {
+          try { opt.signal.removeEventListener('abort', onAbort); } catch (e) { /* ignore */ }
+          onAbort = null;
+        }
         DC.modal.close();
         resolve(v);
       };
+      if (opt.signal && opt.signal.aborted) { resolve(false); return; }
+      const timeoutMs = Number(opt.timeoutMs);
+      if (timeoutMs > 0) timer = setTimeout(() => done(false), timeoutMs);
+      if (opt.signal) {
+        onAbort = () => done(false);
+        try { opt.signal.addEventListener('abort', onAbort, { once: true }); } catch (e) { onAbort = null; }
+      }
       DC.modal.open({
         title: opt.title || '请确认',
         onClose: () => done(false),
@@ -593,6 +607,18 @@
     if (DC.selbar) DC.selbar.refresh();
   }
 
+  /* 在左栏真正把组件 / 素材加到画布时，如果当前不在设计工作区，自动回到设计让用户看到结果；
+     只是点击左栏 tab 切换面板时绝不切换顶部工作区。切回设计后保留用户当前选中的左栏 tab（例如素材）。 */
+  function revealDesignForAdd() {
+    try {
+      if (!DC.workspaces || typeof DC.workspaces.show !== 'function') return;
+      if (DC.workspaces.current && DC.workspaces.current() === 'design') return;
+      const keepTab = DC.workspaces.leftTab ? DC.workspaces.leftTab() : '';
+      DC.workspaces.show('design');
+      if (keepTab && keepTab !== 'comps' && DC.workspaces.setLeftTab) DC.workspaces.setLeftTab(keepTab);
+    } catch (e) { /* ignore */ }
+  }
+
   function syncDocSelect() {
     renderDocTabs();
   }
@@ -896,7 +922,7 @@
     DC.toast('预览 · ' + c.name + '：' + parts.join(' ｜ '), 'ok');
   }
 
-  DC.app = { refreshAll, refreshCanvas, updateStatus, syncDocSelect, updateDocbar, openThemeMenu, applyTheme, cycleTheme, markSearchHit, clearSearchHit, openSlotCfgEditor, renderSlotCfg, renderAssets, groupSelection, ungroupSelection, fitGroup, copyStyle, pasteStyle, saveAsMaster, insertMasterById, openMasterLibrary, updateMasterFromSelection, detachMaster, previewActionHint, atlasSlicerDialog, keymapInfo: () => ({ defs: KEYDEFS, map: keymapGet() }), backupAll: backupAllProjects };
+  DC.app = { refreshAll, refreshCanvas, revealDesignForAdd, updateStatus, syncDocSelect, updateDocbar, openThemeMenu, applyTheme, cycleTheme, markSearchHit, clearSearchHit, openSlotCfgEditor, renderSlotCfg, renderAssets, groupSelection, ungroupSelection, fitGroup, copyStyle, pasteStyle, saveAsMaster, insertMasterById, openMasterLibrary, updateMasterFromSelection, detachMaster, previewActionHint, atlasSlicerDialog, keymapInfo: () => ({ defs: KEYDEFS, map: keymapGet() }), backupAll: backupAllProjects };
 
   /* ---------------- 组件库 ---------------- */
   const BASIC_TYPES = ['texture', 'label', 'slot', 'textbox', 'entity', 'hit'];
@@ -916,6 +942,7 @@
       const cx = Math.round(d.canvas.w / 2 - (t.def.width || 20) / 2);
       const cy = Math.round(d.canvas.h / 2 - (t.def.height || 20) / 2);
       const created = store.addComp(k, { x: cx, y: cy });
+      revealDesignForAdd();
       DC.app.refreshAll();
       return created;
     };
@@ -1349,6 +1376,7 @@
           x: Math.round(d.canvas.w / 2 - a.w / 2), y: Math.round(d.canvas.h / 2 - a.h / 2),
           width: a.w, height: a.h, texture: a.path
         });
+        revealDesignForAdd();
         DC.app.refreshAll();
       };
 
@@ -2563,6 +2591,7 @@
         parts.forEach((p) => d.comps.push(p));
       }, '九宫格切图 ' + oldName);
       S.sel = parts.map((p) => p.id);
+      revealDesignForAdd();
       DC.app.refreshAll();
       DC.toast('已把「' + oldName + '」切成 9 块，Ctrl+Z 可撤销', 'ok');
     };
@@ -2722,17 +2751,29 @@
       DC.toast('素材库已清空', 'ok');
     };
 
-    // tab 切换
-    document.querySelectorAll('#left-tabs .tab').forEach((t) => {
-      t.onclick = () => {
-        if (DC.workspaces && t.dataset.tab === 'tools') { DC.workspaces.show('logic'); return; }
-        if (DC.workspaces && t.dataset.tab === 'comps' && DC.workspaces.current() !== 'design') DC.workspaces.show('design');
-        if (DC.workspaces && t.dataset.tab === 'assets' && DC.workspaces.current() !== 'assets') DC.workspaces.show('assets');
-        document.querySelectorAll('#left-tabs .tab').forEach((x) => x.classList.remove('active'));
-        t.classList.add('active');
-        document.querySelectorAll('.tab-body').forEach((b) => { b.hidden = b.dataset.body !== t.dataset.tab; });
-        if (t.dataset.tab === 'assets') renderAssets();
-        if (t.dataset.tab === 'tools') renderSlotCfg();
+    // 左栏 tab 切换：只切左栏局部内容（组件 / 素材 / 工具），不改变顶部工作区。
+    // 顶部工作区 → 左栏的单向联动在 workspaces.show()；反向不再联动。
+    const leftTabs = Array.from(document.querySelectorAll('#left-tabs .tab'));
+    const clickLeftTab = (t) => {
+      if (DC.workspaces && DC.workspaces.setLeftTab) { DC.workspaces.setLeftTab(t.dataset.tab); return; }
+      leftTabs.forEach((x) => {
+        const on = x === t;
+        x.classList.toggle('active', on);
+        x.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      document.querySelectorAll('.tab-body').forEach((b) => { b.hidden = b.dataset.body !== t.dataset.tab; });
+      if (t.dataset.tab === 'assets') renderAssets();
+      if (t.dataset.tab === 'tools') renderSlotCfg();
+    };
+    leftTabs.forEach((t, idx) => {
+      t.onclick = () => clickLeftTab(t);
+      t.onkeydown = (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+        e.preventDefault();
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? leftTabs.length - 1
+          : (idx + (e.key === 'ArrowRight' ? 1 : leftTabs.length - 1)) % leftTabs.length;
+        leftTabs[next].focus();
+        clickLeftTab(leftTabs[next]);
       };
     });
 
@@ -2760,6 +2801,7 @@
         anchor, ox: 8, oy: 8,
         x: Math.round(d.canvas.w / 2 - 81), y: Math.round(d.canvas.h / 2 - 54)
       });
+      revealDesignForAdd();
       DC.app.refreshAll();
     };
 
@@ -3426,6 +3468,7 @@
     store.listen((evt) => {
       if (evt === 'sel') DC.app.refreshAll();
       else if (evt === 'doc') DC.app.refreshCanvas();
+      else if (evt === 'all') { if (DC.workspaces) DC.workspaces.refresh(); }
       else if (evt === 'liveprop') updateStatus();
       else if (evt === 'history') updateStatus();
     });
@@ -3446,7 +3489,11 @@
     });
 
     // 素材异步加载，不阻塞首屏；旧版全局素材归入迁移项目
-    DC.assets.onChange(() => { try { renderAssets(); } catch (e) { diag('ui', '素材列表刷新失败', e); } });
+    DC.assets.onChange(() => {
+      try { renderAssets(); } catch (e) { diag('ui', '素材列表刷新失败', e); }
+      /* 资源工作区页（项目素材 / 界面引用 / 缺失资源 / 最近导入）同步刷新，不等切页 */
+      try { if (DC.workspaces) DC.workspaces.refresh(); } catch (e) { diag('ui', '资源工作区刷新失败', e); }
+    });
     DC.assets.init()
       .then(async () => {
         if (S.migratedProjectId) {
@@ -3459,6 +3506,7 @@
         }
         renderAssets();
         R.draw();
+        if (DC.workspaces) DC.workspaces.refresh();
         // 后台把旧 dataURL 记录迁成 Blob，不阻塞启动
         if (DC.assets.migrateToBlob) setTimeout(() => {
           DC.assets.migrateToBlob().catch((e) => diag('assets', '后台素材 Blob 迁移失败', e));

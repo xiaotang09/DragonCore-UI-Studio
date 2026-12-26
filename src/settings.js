@@ -27,6 +27,7 @@
     export: ['exportAssets'],
     storage: ['autosave', 'snapshotMax', 'importMode'],
     keys: [],
+    mcp: [],
     about: []
   };
   const SECTIONS = [
@@ -37,6 +38,7 @@
     { k: 'export', n: '导出', icon: 'down', d: '项目包素材策略' },
     { k: 'storage', n: '存储', icon: 'folder', d: '自动保存、快照、导入策略' },
     { k: 'keys', n: '快捷键', icon: 'key', d: '常用快捷键速查' },
+    { k: 'mcp', n: 'AI 连接', icon: 'spark', d: '内置 MCP、权限、视觉与活动' },
     { k: 'about', n: '关于', icon: 'info', d: '版本、数据目录、重置' }
   ];
 
@@ -541,6 +543,12 @@
     });
   }
 
+  function paintMcp(main) {
+    const b = section(main, 'mcp', 'AI 连接 (MCP)', '内置在程序里的 MCP 服务端：让外部 AI 客户端直接操作当前编辑器。所有工具调用在本机完成，不经过网络。');
+    if (DC.mcpPanel && DC.mcpPanel.render) DC.mcpPanel.render(b);
+    else b.appendChild(el('div', 'set-sub', 'MCP 面板模块未加载'));
+  }
+
   function paintAbout(main) {
     const b = section(main, 'about', '关于', '版本信息与全局设置管理。');
     row(b, '版本', '当前运行版本。', (() => el('b', 'set-ver', DC.VERSION || '—'))(), '版本 关于');
@@ -702,6 +710,7 @@
     paintExport(main);
     paintStorage(main);
     paintKeys(main);
+    paintMcp(main);
     paintAbout(main);
     const empty = el('div', 'set-empty', '没有匹配的设置项，换个关键词试试。');
     empty.style.display = 'none';

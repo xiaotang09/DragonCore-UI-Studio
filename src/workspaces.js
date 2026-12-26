@@ -20,6 +20,7 @@
     release: { title: '检查与发布', actions: [['btn-release', '发布检查'], ['btn-export', '导出 YML'], ['btn-zip', '项目发布包'], ['btn-project', '项目工作区']] }
   };
   let current = 'design';
+  let leftTab = 'comps';
   let initialized = false;
 
   function text(id, value) {
@@ -28,10 +29,13 @@
   }
 
   function setLeftTab(name) {
+    if (name !== 'comps' && name !== 'assets' && name !== 'tools') return;
+    leftTab = name;
     document.querySelectorAll('#left-tabs .tab').forEach((tab) => {
       const on = tab.dataset.tab === name;
       tab.classList.toggle('active', on);
       tab.setAttribute('aria-selected', on ? 'true' : 'false');
+      tab.tabIndex = on ? 0 : -1;
     });
     document.querySelectorAll('.tab-body').forEach((body) => { body.hidden = body.dataset.body !== name; });
     if (name === 'assets') DC.app.renderAssets();
@@ -100,7 +104,10 @@
       root.appendChild(empty);
       return;
     }
-    assets.slice(-8).reverse().forEach((a) => {
+    assets.slice().sort((a, b) => {
+      const d = (Number(b.added) || 0) - (Number(a.added) || 0);
+      return d !== 0 ? d : String(a.path || '').localeCompare(String(b.path || ''));
+    }).slice(0, 8).forEach((a) => {
       const row = h('div', 'ws-asset-row');
       if (!a.font && a.dataUrl) {
         const img = h('img');
@@ -148,8 +155,10 @@
     text('ws-assets-count', stats.assets.length);
     text('ws-asset-refs', stats.refs);
     text('ws-assets-missing', stats.missing);
-    paintAssetList(stats.assets);
-    paintRuntime();
+    /* 只重画当前真正可见的工作区的重列表，切换工作区时 show() 会再刷新；
+       避免隐藏页面上的缩略图在每次事务里反复重建 */
+    if (current === 'assets') paintAssetList(stats.assets);
+    if (current === 'run') paintRuntime();
     const preview = $('btn-preview-quick');
     if (preview) {
       preview.classList.toggle('on', !!S.preview);
@@ -178,6 +187,8 @@
     if (docbar) docbar.hidden = name !== 'design';
     const right = document.querySelector('.right.panel');
     if (right) right.hidden = name !== 'design';
+    /* 顶部工作区 → 左栏 tab 的单向联动保留（进入资源自动打开素材等）；
+       左栏 tab 自己只切左栏局部内容，不再反向切顶部工作区（详见 app.js 左栏事件） */
     if (name === 'assets') setLeftTab('assets');
     else if (name === 'design') setLeftTab('comps');
     else if (name === 'logic') setLeftTab('tools');
@@ -234,5 +245,5 @@
     show(ORDER.indexOf(saved) >= 0 ? saved : 'design', false);
   }
 
-  DC.workspaces = { init, show, refresh, current: () => current, stats: projectStats };
+  DC.workspaces = { init, show, refresh, current: () => current, stats: projectStats, setLeftTab, leftTab: () => leftTab };
 })();

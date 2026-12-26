@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   flushDone: () => ipcRenderer.invoke('flush-done'),
   ready: () => ipcRenderer.send('renderer-ready'),
   zipBegin: (opt) => ipcRenderer.invoke('zip-begin', opt),
+  zipBeginAt: (opt) => ipcRenderer.invoke('zip-begin-at', opt),
   zipAdd: (opt) => ipcRenderer.invoke('zip-add', opt),
   zipEnd: (opt) => ipcRenderer.invoke('zip-end', opt),
   zipAbort: (opt) => ipcRenderer.invoke('zip-abort', opt),
@@ -68,5 +69,36 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const h = (e, action, payload) => cb(action, payload);
     ipcRenderer.on('menu-action', h);
     return () => ipcRenderer.removeListener('menu-action', h);
+  },
+  mcp: {
+    onRequest: (cb) => {
+      const h = (e, req) => cb(req);
+      ipcRenderer.on('mcp:request', h);
+      return () => ipcRenderer.removeListener('mcp:request', h);
+    },
+    onCancel: (cb) => {
+      const h = (e, payload) => cb(payload);
+      ipcRenderer.on('mcp:cancel', h);
+      return () => ipcRenderer.removeListener('mcp:cancel', h);
+    },
+    respond: (id, payload) => ipcRenderer.invoke('mcp:request-response', Object.assign({ id: id }, payload || {})),
+    progress: (id, payload) => { ipcRenderer.send('mcp:request-progress', Object.assign({ id: id }, payload || {})); },
+    status: () => ipcRenderer.invoke('mcp:status'),
+    setEnabled: (on) => ipcRenderer.invoke('mcp:set-enabled', !!on),
+    setConfig: (patch) => ipcRenderer.invoke('mcp:set-config', patch || {}),
+    regenerateToken: () => ipcRenderer.invoke('mcp:regenerate-token'),
+    recentCalls: () => ipcRenderer.invoke('mcp:recent-calls'),
+    test: () => ipcRenderer.invoke('mcp:test'),
+    capturePage: (payload) => ipcRenderer.invoke('mcp:capture', payload || {}),
+    publishChange: (info) => ipcRenderer.invoke('mcp:publish-change', info || {}),
+    openAuditLog: () => ipcRenderer.invoke('mcp:open-audit-log'),
+    clientConfigs: () => ipcRenderer.invoke('mcp:client-configs'),
+    writeClientConfig: (payload) => ipcRenderer.invoke('mcp:write-client-config', payload || {}),
+    restoreClientConfig: (payload) => ipcRenderer.invoke('mcp:restore-client-config', payload || {}),
+    onEvent: (cb) => {
+      const h = (e, payload) => cb(payload);
+      ipcRenderer.on('mcp:event', h);
+      return () => ipcRenderer.removeListener('mcp:event', h);
+    }
   }
 });

@@ -87,6 +87,7 @@
     add('备份全部项目', 'backup export all', () => backupAllProjects());
     add('批量操作中心', 'batch', () => click('btn-batch'), 'Ctrl+B');
     add('项目设置', 'project settings', () => click('btn-project'));
+    add('AI 连接 (MCP) 设置', 'mcp ai 连接', () => { if (DC.settings) { DC.settings.open(); setTimeout(() => { const sec = document.querySelector('#view-settings .set-sec[data-sec="mcp"]'); if (sec) sec.scrollIntoView({ block: 'start' }); }, 90); } });
     add('打开设置', 'settings', () => click('btn-settings'), 'Ctrl+,');
     add('检查更新', 'update version', () => { if (DC.update) DC.update.check(); });
     add('切换主题', 'theme', () => { if (DC.app.cycleTheme) DC.app.cycleTheme(); });

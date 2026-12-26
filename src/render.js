@@ -940,7 +940,11 @@
     /* v1.0.0 增量写入：样式值与上次相同就跳过 DOM 赋值（大项目拖拽/选中重绘更快） */
     const cache = rec.vcache || (rec.vcache = Object.create(null));
     const st = rec.root.style;
-    const setV = (obj, key, val) => { if (cache[key] !== val) { cache[key] = val; obj[key] = val; } };
+    /* 根节点与内层样式缓存必须分区，否则 scale=1 时根与内层 width/height 相同会跳过内层写入（组件不可见） */
+    const setV = (obj, key, val) => {
+      const ck = (obj === rec.inner.style ? 'inner:' : 'root:') + key;
+      if (cache[ck] !== val) { cache[ck] = val; obj[key] = val; }
+    };
     setV(st, 'left', L.left + 'px');
     setV(st, 'top', L.top + 'px');
     setV(st, 'width', L.dw + 'px');

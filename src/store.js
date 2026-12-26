@@ -103,7 +103,7 @@
     /* 必须深克隆：快照对象里的 shared 若引用活数组，后续改动会「改写」历史条目 */
     return JSON.parse(JSON.stringify({
       name: p.name, desc: p.desc, icon: p.icon, color: p.color,
-      settings: p.settings, constants: p.constants, theme: p.theme, fonts: p.fonts,
+      settings: p.settings, constants: p.constants, theme: p.theme, tokens: p.tokens, fonts: p.fonts,
       sharedSlots: p.sharedSlots, slotRegistry: p.slotRegistry, slotScript: p.slotScript,
       funcLib: p.funcLib, textures: p.textures
     }));
@@ -237,6 +237,19 @@
     emit('history');
     S.dirty = true;
     DC.autosave && DC.autosave();
+    return true;
+  }
+  /* MCP 写操作失败/取消时的回滚点：历史栈只做浅拷贝（快照对象本身只读，共享引用很便宜） */
+  function historyState() {
+    return { stack: hist.stack.slice(), labels: hist.labels.slice(), idx: hist.idx, trimmed: hist.trimmed };
+  }
+  function restoreHistory(cp) {
+    if (!cp || !Array.isArray(cp.stack)) return false;
+    hist.stack = cp.stack.slice();
+    hist.labels = cp.labels.slice();
+    hist.idx = Math.max(0, Math.min(cp.stack.length - 1, Number(cp.idx) || 0));
+    hist.trimmed = !!cp.trimmed;
+    emit('history');
     return true;
   }
 
@@ -442,6 +455,6 @@
     nextName, uniqueName, transaction, addComp, addComps, removeComps, duplicate,
     reorder, setProp, setProps, patchComp, addDoc, removeDoc, loadProject,
     undo, redo, canUndo, canRedo, resetHistory, pushHistory, pushSnapshot, pushProjectHistory, snapshot,
-    historyList, historyTrimmed, gotoHistory, invalidateDocPool
+    historyList, historyTrimmed, gotoHistory, historyState, restoreHistory, invalidateDocPool
   };
 })();

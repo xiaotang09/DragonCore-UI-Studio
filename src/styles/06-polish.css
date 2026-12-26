@@ -380,3 +380,79 @@ body.theme-light .lv-card-menu-btn:hover{background:#fff;border-color:var(--line
 
 /* ---------- 23. 项目设计令牌 ---------- */
 .proj-sec-title{margin:14px 0 4px;padding-top:10px;border-top:1px solid var(--line-soft);font-size:var(--fs-base);color:var(--text)}
+
+/* ---------- 24. MCP：抓帧纯净模式 / 状态栏芯片 / AI 连接面板 ---------- */
+body.mcp-capture-clean .selbox,
+body.mcp-capture-clean .comp-label,
+body.mcp-capture-clean .rz,
+body.mcp-capture-clean .multi-bbox,
+body.mcp-capture-clean .handle{display:none!important}
+body.mcp-capture-clean .comp[data-type="group"] .group-vis,
+body.mcp-capture-clean .comp[data-type="foreach"] .group-vis,
+body.mcp-capture-clean .hit-vis,
+body.mcp-capture-clean .slot-vis span{display:none!important}
+body.mcp-capture-clean .stage.show-grid::before{display:none!important}
+body.mcp-capture-clean .stage-refs,
+body.mcp-capture-clean .stage-guides,
+body.mcp-capture-clean .stage-ruler-x,
+body.mcp-capture-clean .stage-ruler-y{display:none!important}
+body.mcp-capture-clean .comp.has-clip::after,
+body.mcp-capture-clean .comp.is-frozen::before{display:none!important}
+body.mcp-capture-clean .comp.is-frozen>.comp-inner{opacity:1!important}
+
+.sb-mcp{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);font-size:var(--fs-xs);color:var(--text-dim);white-space:nowrap;cursor:pointer;background:var(--panel-2);margin:0 4px}
+.sb-mcp[hidden]{display:none}
+.sb-mcp.on{border-color:rgba(62,207,142,.55);color:var(--green,#3ecf8e)}
+.sb-mcp.busy{border-color:rgba(var(--accent-rgb),.65);color:var(--accent)}
+.sb-mcp.off{opacity:.72}
+
+.mcp-status-ctl{display:flex;flex-direction:column;align-items:flex-end;gap:4px;max-width:520px}
+.mcp-status{font-size:var(--fs-sm);color:var(--text-dim);line-height:1.5;text-align:right;word-break:break-all}
+.mcp-status.on{color:var(--green,#3ecf8e)}
+.mcp-status.err{color:var(--red,#f2555a)}
+.mcp-inline{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mcp-addr{display:flex;flex-direction:column;gap:4px;min-width:320px;max-width:660px}
+.mcp-addr .set-path{word-break:break-all;font-size:var(--fs-sm);padding:3px 6px;background:var(--panel-3,#1a1e25);border-radius:4px;display:block}
+.mcp-k{font-size:var(--fs-xs);color:var(--text-dim)}
+.mcp-token{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.mcp-config{display:flex;flex-direction:column;gap:6px;min-width:360px;max-width:720px}
+.mcp-cfg-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mcp-pre{margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel-3,#12151b);font-size:var(--fs-xs);line-height:1.55;max-height:210px;overflow:auto;white-space:pre;font-family:ui-monospace,Consolas,monospace;color:var(--code-text,var(--text))}
+.mcp-empty{font-size:var(--fs-sm);color:var(--text-dim);padding:6px 2px;line-height:1.6}
+.mcp-perms{display:flex;flex-direction:column;gap:6px;min-width:360px;max-width:720px}
+.mcp-perm-title{font-size:var(--fs-xs);color:var(--text-dim);margin-top:4px}
+.mcp-perm-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mcp-perm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:6px}
+.mcp-perm-item{display:flex;gap:6px;align-items:flex-start;padding:5px 7px;border:1px solid var(--line);border-radius:6px;cursor:pointer;background:var(--panel-2,#171b22)}
+.mcp-perm-txt{display:flex;flex-direction:column;gap:1px}
+.mcp-perm-txt b{font-size:var(--fs-sm);font-weight:600}
+.mcp-perm-txt small{font-size:var(--fs-xs);color:var(--text-dim);line-height:1.4}
+.mcp-vis{display:flex;flex-direction:column;gap:8px;min-width:360px;max-width:720px}
+.mcp-vis-opts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.mcp-preview{border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--panel-2,#151920);display:flex;flex-direction:column;gap:6px}
+.mcp-preview-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.mcp-preview-img{display:block;max-width:100%;max-height:260px;border-radius:4px;border:1px solid var(--line);background:#000}
+.mcp-preview-meta{font-size:var(--fs-xs);color:var(--text-dim);line-height:1.5}
+.mcp-activity-wrap{display:flex;flex-direction:column;gap:4px;min-width:360px;max-width:760px}
+.mcp-act-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.mcp-activity,.mcp-hist{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:4px 6px;background:var(--panel-2,#12151b);display:flex;flex-direction:column;gap:2px}
+.mcp-act{display:grid;grid-template-columns:56px minmax(110px,170px) 40px 56px 1fr;gap:6px;align-items:center;font-size:var(--fs-xs);padding:2px 2px}
+.mcp-act-time{color:var(--text-dim)}
+.mcp-act-tool{font-family:ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mcp-act-state{color:var(--green,#3ecf8e)}
+.mcp-act.err .mcp-act-state{color:var(--red,#f2555a)}
+.mcp-act.now{background:rgba(var(--accent-rgb),.10);border-radius:4px}
+.mcp-act-dur{color:var(--text-dim)}
+.mcp-act-args{color:var(--text-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mcp-hist .btn{margin-top:4px;align-self:flex-start}
+.mcp-guide{min-width:320px;max-width:680px;font-size:var(--fs-sm);line-height:1.7}
+.mcp-guide ol{margin:0 0 6px 18px;padding:0}
+@media (max-width:720px){.mcp-addr,.mcp-config,.mcp-perms,.mcp-vis,.mcp-activity-wrap,.mcp-guide{min-width:0;max-width:100%}.mcp-status{text-align:left}.mcp-status-ctl{align-items:flex-start}}
+.mcp-clients{display:flex;flex-direction:column;gap:6px;min-width:360px;max-width:760px}
+.mcp-client-list{display:flex;flex-direction:column;gap:5px}
+.mcp-client-row{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel-2,#151920)}
+.mcp-client-info{display:flex;flex-direction:column;gap:2px;min-width:200px;flex:1}
+.mcp-client-info b{font-size:var(--fs-sm);font-weight:600}
+.mcp-client-path{font-size:var(--fs-xs);color:var(--text-dim);font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+body.mcp-capture-clean .issue-badge{display:none!important}
+body.mcp-capture-clean .tx-missing{background:transparent!important;border-color:transparent!important;color:transparent!important}

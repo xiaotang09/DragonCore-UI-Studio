@@ -6,8 +6,15 @@ const runtime = require('./src/runtime-main');
 const zipJobs = require('./lib/zipJob');
 const closeFlow = require('./lib/closeFlow');
 const officialLinks = require('./lib/officialLinks');
+const { createMcpManager } = require('./lib/mcp/server');
 
 let win = null;
+let mcpMgr = null;
+
+/* 测试/自动化可用 DC_USER_DATA 指向隔离的用户数据目录（不影响正常启动） */
+if (process.env.DC_USER_DATA) {
+  try { app.setPath('userData', process.env.DC_USER_DATA); } catch (e) { /* ignore */ }
+}
 const isDev = !app.isPackaged;
 const zipJobManager = zipJobs.createZipJobManager();
 const closeState = closeFlow.createCloseFlow({
@@ -148,14 +155,16 @@ function createWindow() {
     minHeight: 620,
     backgroundColor: '#0e1014',
     title: '龙核UI编辑器 · DragonCore UI Studio',
-    icon: path.join(__dirname, 'build', 'icon.png'),
+    /* Windows 标题栏/任务栏优先用多尺寸 ICO，小图标（16/24/32px）更清晰；其它平台用 PNG */
+    icon: path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     show: false,
     autoHideMenuBar: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      spellcheck: false
+      spellcheck: false,
+      backgroundThrottling: false
     }
   });
 
@@ -440,11 +449,29 @@ app.whenReady().then(() => {
   try { process.env.DC_USERDATA = app.getPath('userData'); } catch (e) { /* ignore */ }
   loadSettings();
   runtime.init({ getWindow: () => win });
+  try {
+    mcpMgr = createMcpManager({
+      settings: settings,
+      saveSettings: saveSettings,
+      getWindow: () => win,
+      userDataDir: app.getPath('userData'),
+      appVersion: app.getVersion(),
+      execPath: process.execPath,
+      shell: shell,
+      log: (msg) => { try { console.log('[mcp] ' + msg); } catch (e) { /* ignore */ } }
+    });
+    mcpMgr.register(ipcMain);
+    if (settings.mcp && settings.mcp.enabled) {
+      mcpMgr.start().catch((e) => { try { console.log('[mcp] 启动失败：' + e.message); } catch (e2) { /* ignore */ } });
+    }
+  } catch (e) {
+    try { console.log('[mcp] 初始化失败：' + ((e && e.message) || e)); } catch (e2) { /* ignore */ }
+  }
   if (!process.argv.includes('--smoke')) pendingProject = projectArg(process.argv);
   buildMenu();
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
-app.on('before-quit', () => { zipJobManager.cleanup(); try { runtime.shutdown(); } catch (e) { /* ignore */ } });
+app.on('before-quit', () => { zipJobManager.cleanup(); try { runtime.shutdown(); } catch (e) { /* ignore */ } try { if (mcpMgr) mcpMgr.dispose(); } catch (e) { /* ignore */ } });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

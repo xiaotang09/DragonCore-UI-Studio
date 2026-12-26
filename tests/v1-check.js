@@ -19,9 +19,9 @@ function staticChecks(check) {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const lock = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8'));
   const diag = fs.readFileSync(path.join(ROOT, 'src', 'diagnostics.js'), 'utf8');
-  check('版本 · package.json 1.0.0', pkg.version === '1.0.0', pkg.version);
-  check('版本 · lock 根与包内 1.0.0', lock.version === '1.0.0' && lock.packages && lock.packages[''] && lock.packages[''].version === '1.0.0');
-  check('版本 · DC.VERSION 1.0.0', /DC\.VERSION = '1\.0\.0'/.test(diag));
+  check('版本 · package.json 1.1.0', pkg.version === '1.1.0', pkg.version);
+  check('版本 · lock 根与包内 1.1.0', lock.version === '1.1.0' && lock.packages && lock.packages[''] && lock.packages[''].version === '1.1.0');
+  check('版本 · DC.VERSION 1.1.0', /DC\.VERSION = '1\.1\.0'/.test(diag));
   check('样式 · 旧 style.css 已移除', !fs.existsSync(path.join(ROOT, 'src', 'style.css')));
   const cssFiles = fs.readdirSync(path.join(ROOT, 'src', 'styles')).filter((f) => f.endsWith('.css'));
   let hard = 0, total = 0;
@@ -37,7 +37,7 @@ function staticChecks(check) {
   check('样式 · index.html 引用 6 层样式', ['01-base.css', '02-shell.css', '03-panels.css', '04-modules.css', '05-pages.css', '06-polish.css']
     .every((f) => idx.includes('src/styles/' + f)));
   check('图标 · 旧字符按钮已换 data-icon', !/id="btn-new"[^>]*>＋</.test(idx) && idx.includes('data-icon="copy"') && idx.includes('data-icon="trash"'));
-  check('模块 · 新模块已登记 index/selftest', ['ui.js', 'selectionbar.js', 'tour.js', 'assetdoctor.js', 'exportpreview.js', 'lazy.js', 'cmdk.js', 'inspector-color.js'].every((f) =>
+  check('模块 · 新模块已登记 index/selftest', ['ui.js', 'selectionbar.js', 'tour.js', 'assetdoctor.js', 'exportpreview.js', 'lazy.js', 'cmdk.js', 'inspector-color.js', 'mcp-core.js', 'mcp-visual.js', 'mcp-panel.js'].every((f) =>
     idx.includes('src/' + f) && fs.readFileSync(path.join(ROOT, 'tests', 'selftest.html'), 'utf8').includes('../src/' + f)));
   check('模块 · 非首屏模块不在生产页同步加载', !/<script src="src\/(mockup|favorites|samples)\.js">/.test(idx) && /<script src="src\/lazy\.js">/.test(idx));
   check('模块 · 压缩 Worker 与虚拟滚动代码存在', fs.existsSync(path.join(ROOT, 'src', 'workers', 'compress-worker.js'))
@@ -76,7 +76,7 @@ app.whenReady().then(async () => {
       const out = [];
       const ok = (n, c, d) => out.push({ n, c: !!c, d: d === undefined ? '' : String(d) });
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-      ok('运行版本 1.0.0', DC.VERSION === '1.0.0', DC.VERSION);
+      ok('运行版本 1.1.0', DC.VERSION === '1.1.0', DC.VERSION);
       ok('主题包 8 套（含石墨/极光）', DC.prefs.THEMES.length === 8 && DC.prefs.THEMES.some((t) => t.k === 'graphite') && DC.prefs.THEMES.some((t) => t.k === 'aurora'), DC.prefs.THEMES.length);
       DC.prefs.set('theme', 'aurora'); DC.prefs.set('mode', 'light');
       await sleep(40);
@@ -184,6 +184,71 @@ app.whenReady().then(async () => {
       const tabOn = document.querySelector('#left-tabs .tab.active');
       ok('切到逻辑工作区时左栏自动切到工具', tabOn && tabOn.dataset.tab === 'tools', tabOn && tabOn.dataset.tab);
       DC.workspaces.show('design', false);
+
+      // 左栏 tab 只切左栏局部面板；不再反向切顶部工作区（顶部→左栏单向联动保留）
+      DC.workspaces.show('assets', false);
+      await sleep(30);
+      const leftTabBtn = (n) => document.querySelector('#left-tabs .tab[data-tab="' + n + '"]');
+      const tabBodyOpen = (n) => { const b = document.querySelector('.tab-body[data-body="' + n + '"]'); return !!b && !b.hidden; };
+      leftTabBtn('tools').click();
+      await sleep(30);
+      ok('左栏工具 tab 不切到逻辑与数据工作区', DC.workspaces.current() === 'assets' && DC.workspaces.leftTab() === 'tools' && tabBodyOpen('tools')
+        && document.getElementById('workspace-logic').hidden === true && document.getElementById('workspace-assets').hidden === false,
+        DC.workspaces.current() + ' / ' + DC.workspaces.leftTab());
+      leftTabBtn('comps').click();
+      await sleep(30);
+      ok('左栏组件 tab 不切到设计工作区', DC.workspaces.current() === 'assets' && DC.workspaces.leftTab() === 'comps' && tabBodyOpen('comps')
+        && document.getElementById('workspace-design').hidden === true && document.getElementById('workspace-assets').hidden === false,
+        DC.workspaces.current() + ' / ' + DC.workspaces.leftTab());
+      leftTabBtn('assets').click();
+      await sleep(30);
+      ok('在资源工作区点素材 tab 仍停留在资源页', DC.workspaces.current() === 'assets' && tabBodyOpen('assets') && document.querySelector('#left-tabs .tab.active').dataset.tab === 'assets');
+      leftTabBtn('assets').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      await sleep(20);
+      ok('左栏 tab 方向键切换且不切工作区', DC.workspaces.current() === 'assets' && DC.workspaces.leftTab() === 'tools' && document.activeElement === leftTabBtn('tools'), DC.workspaces.leftTab());
+      DC.workspaces.show('design', false);
+      await sleep(20);
+      leftTabBtn('assets').click();
+      await sleep(20);
+      ok('设计工作区点素材 tab 也不跳离设计', DC.workspaces.current() === 'design' && DC.workspaces.leftTab() === 'assets' && document.getElementById('workspace-design').hidden === false);
+
+      // 资源工作区页实时刷新
+      DC.workspaces.show('assets', false);
+      await sleep(30);
+      const pngTiny = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      const cnt0 = Number(document.getElementById('ws-assets-count').textContent);
+      const refs0 = Number(document.getElementById('ws-asset-refs').textContent);
+      await DC.assets.put({ path: '实时刷新验证.png', dataUrl: pngTiny, w: 1, h: 1 });
+      await sleep(60);
+      const cnt1 = Number(document.getElementById('ws-assets-count').textContent);
+      const recentRow = document.querySelector('#ws-asset-list .ws-asset-row');
+      ok('资源页实时刷新：新增素材后计数与最近导入立即更新', cnt1 === cnt0 + 1 && !!recentRow && recentRow.textContent.indexOf('实时刷新验证.png') >= 0,
+        cnt0 + '→' + cnt1 + ' / ' + (recentRow ? recentRow.textContent.slice(0, 30) : 'none'));
+      DC.store.addComp('texture', { x: 5, y: 5, width: 12, height: 12, texture: '实时刷新验证.png' });
+      await sleep(40);
+      const refs1 = Number(document.getElementById('ws-asset-refs').textContent);
+      ok('资源页实时刷新：组件引用变化后界面引用立即更新', refs1 === refs0 + 1, refs0 + '→' + refs1);
+      const tmpAdded = DC.store.doc().comps.find((c) => c.p && c.p.texture === '实时刷新验证.png');
+      if (tmpAdded) DC.store.removeComps([tmpAdded.id]);
+      await DC.assets.remove('实时刷新验证.png');
+      await sleep(60);
+      ok('资源页实时刷新：删除素材后计数立即回落', Number(document.getElementById('ws-assets-count').textContent) === cnt0, document.getElementById('ws-assets-count').textContent);
+
+      // 在资源工作区从左栏组件库加组件：自动回设计显示画布并保留组件 tab
+      leftTabBtn('comps').click();
+      await sleep(20);
+      const compsBefore = DC.store.doc().comps.length;
+      const labelItem = document.querySelector('#comp-grid .comp-item[data-type="label"]');
+      if (labelItem) labelItem.click();
+      await sleep(60);
+      ok('资源页从左栏添加组件后自动回设计画布并保留组件面板', DC.workspaces.current() === 'design' && DC.workspaces.leftTab() === 'comps'
+        && document.getElementById('workspace-design').hidden === false && DC.store.doc().comps.length === compsBefore + 1,
+        DC.workspaces.current() + ' / ' + DC.workspaces.leftTab() + ' / ' + compsBefore + '→' + DC.store.doc().comps.length);
+      const addedLabel = DC.store.doc().comps[DC.store.doc().comps.length - 1];
+      if (addedLabel) DC.store.removeComps([addedLabel.id]);
+      DC.workspaces.show('design', false);
+      DC.app.refreshAll();
+      await sleep(20);
 
       // 懒加载：生产页初始未加载 mockup / favorites / samples
       ok('按需加载 · 初始未加载非首屏模块', typeof DC.mockup === 'undefined' && typeof DC.favorites === 'undefined' && typeof DC.samples === 'undefined',

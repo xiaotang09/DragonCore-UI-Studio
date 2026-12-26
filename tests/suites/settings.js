@@ -66,7 +66,7 @@ window.DC_TEST.suite('设置与主题', async (t) => {
   DC.settings.open();
   await wait(90);
   ok('设置页打开', document.body.classList.contains('view-settings') && document.body.dataset.mode === 'light');
-  ok('设置页 8 个分区', document.querySelectorAll('#view-settings .set-sec').length === 8,
+  ok('设置页 9 个分区', document.querySelectorAll('#view-settings .set-sec').length === 9,
     document.querySelectorAll('#view-settings .set-sec').length + ' 个');
   ok('主题画廊 ' + P.THEMES.length + ' 套', document.querySelectorAll('#view-settings .theme-card').length === P.THEMES.length,
     document.querySelectorAll('#view-settings .theme-card').length + ' 张');
