@@ -332,21 +332,62 @@
 
     <section class="workspace-page" id="workspace-assets" role="tabpanel" aria-labelledby="workspace-tab-assets" hidden>
       <header class="ws-page-head">
-        <div><p class="ws-eyebrow">项目资源</p><h1>素材与共享资源</h1><p>先整理贴图、字体和全局资源，再回到画布使用。左侧保留素材搜索与拖放操作。</p></div>
-        <div class="ws-head-actions"><button class="btn primary" data-command="btn-add-img">导入素材</button><button class="btn" data-command="btn-pack-import">从材质包补缺</button></div>
+        <div><p class="ws-eyebrow">项目资源</p><h1>素材工作台</h1><p>统一管理贴图、字体与共享资源：搜索、预览、多选、批量操作、引用跳转和回收站。左侧快捷素材面板仍可随时拖入画布。</p></div>
+        <div class="ws-head-actions">
+          <button class="btn primary" id="ah-import-file" type="button">导入素材</button>
+          <button class="btn" id="ah-import-folder" type="button">导入文件夹</button>
+          <button class="btn" data-command="btn-pack-import" type="button">从材质包补缺</button>
+          <button class="btn" id="ah-doctor" type="button">去重与清理</button>
+          <button class="btn ghost" data-workspace-target="design" type="button">返回画布</button>
+        </div>
       </header>
+      <input type="file" id="ah-file-input" multiple hidden accept=".png,.jpg,.jpeg,.gif,.webp,.ttf,.otf,.woff,.woff2,image/*">
+      <input type="file" id="ah-folder-input" webkitdirectory multiple hidden>
       <div class="ws-stat-grid">
         <div class="ws-stat"><span>项目素材</span><b id="ws-assets-count">0</b><small>贴图、字体与参考图</small></div>
         <div class="ws-stat"><span>界面引用</span><b id="ws-asset-refs">0</b><small>全部配置文件中的资源路径</small></div>
         <div class="ws-stat"><span>缺失资源</span><b id="ws-assets-missing">0</b><small>需要补入或修正的路径</small></div>
       </div>
-      <div class="ws-columns">
-        <section class="ws-panel"><div class="ws-panel-head"><h2>最近导入</h2><span class="hint">在左侧搜索、分组和删除</span></div><div class="ws-asset-list" id="ws-asset-list"></div></section>
-        <section class="ws-panel"><div class="ws-panel-head"><h2>资源入口</h2></div><div class="ws-action-list">
-          <button data-project-tab="textures"><b>项目贴图素材</b><span>查看项目资源清单和引用情况</span></button>
-          <button data-project-tab="library"><b>全局资源库</b><span>跨项目复用字体、贴图与资源</span></button>
-          <button data-workspace-target="design"><b>返回画布</b><span>把素材拖入界面或双击放到画布中央</span></button>
-        </div></section>
+      <div class="ah-layout">
+        <aside class="ah-side ws-panel">
+          <div class="ah-side-head">素材视图</div>
+          <nav id="ah-filters" class="ah-filters" aria-label="素材视图">
+            <button type="button" class="ah-filter on" data-ah-filter="all">全部素材 <b data-ah-count="all">0</b></button>
+            <button type="button" class="ah-filter" data-ah-filter="image">图片 <b data-ah-count="image">0</b></button>
+            <button type="button" class="ah-filter" data-ah-filter="font">字体 <b data-ah-count="font">0</b></button>
+            <button type="button" class="ah-filter" data-ah-filter="favorite">收藏 <b data-ah-count="favorite">0</b></button>
+            <button type="button" class="ah-filter" data-ah-filter="unused">未引用 <b data-ah-count="unused">0</b></button>
+            <button type="button" class="ah-filter" data-ah-filter="dupes">重复组 <b data-ah-count="dupes">0</b></button>
+            <button type="button" class="ah-filter" data-ah-filter="missing">缺失 <b data-ah-count="missing">0</b></button>
+            <button type="button" class="ah-filter" data-ah-filter="trash">回收站 <b data-ah-count="trash">0</b></button>
+          </nav>
+          <div class="ah-side-head ah-side-head2">最近导入</div>
+          <div class="ws-asset-list" id="ws-asset-list"></div>
+          <button class="btn xs ghost ah-global-link" id="ah-open-global" type="button">全局资源库…</button>
+          <button class="btn xs ghost" id="ah-empty-trash" type="button">清空回收站</button>
+          <button class="btn xs ghost" id="ah-undo-asset" type="button" disabled>撤销上次素材操作</button>
+        </aside>
+        <section class="ah-main ws-panel">
+          <div class="ah-toolbar">
+            <input id="ah-search" type="search" placeholder="搜索路径 / 名称 / 标签…" autocomplete="off">
+            <select id="ah-sort" aria-label="排序">
+              <option value="path">按路径</option><option value="added">最近导入</option><option value="name">按名称</option><option value="bytes">按大小</option>
+            </select>
+            <label class="ah-view"><input type="checkbox" id="ah-list-view"> 列表视图</label>
+            <span id="ah-total" class="hint"></span>
+          </div>
+          <div id="ah-batch" class="ah-batch" hidden>
+            <span id="ah-batch-count">已选 0 项</span>
+            <button class="btn xs" id="ah-batch-trash" type="button">移入回收站</button>
+            <button class="btn xs" id="ah-batch-global" type="button">加入全局库</button>
+            <button class="btn xs ghost" id="ah-batch-clear" type="button">取消选择</button>
+          </div>
+          <div id="ah-grid" class="ah-grid"></div>
+          <div id="ah-empty" class="ah-empty" hidden></div>
+        </section>
+        <aside class="ah-detail ws-panel" id="ah-detail">
+          <div class="ah-detail-empty">选择左侧素材查看详情、引用位置与可用操作。</div>
+        </aside>
       </div>
     </section>
 
@@ -526,6 +567,7 @@
 <script src="src/audit.js"></script>
 <script src="src/workspaces.js"></script>
 <script src="src/assetdoctor.js"></script>
+<script src="src/asset-hub.js"></script>
 <script src="src/exportpreview.js"></script>
 <script src="src/selectionbar.js"></script>
 <script src="src/tour.js"></script>
@@ -537,6 +579,7 @@
 <script src="src/mcp-tools-assets.js"></script>
 <script src="src/mcp-tools-audit.js"></script>
 <script src="src/mcp-tools-runtime.js"></script>
+<script src="src/mcp-tools-120.js"></script>
 <script src="src/mcp-panel.js"></script>
 <script src="src/app.js"></script>
 </body>

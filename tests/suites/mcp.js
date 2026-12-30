@@ -1,4 +1,4 @@
-/* suite：内置 MCP 工具层——61 个工具契约、项目/界面/组件/布局/搜索/变量/动画/素材/模板/审计/快照/撤销/权限 */
+/* suite：内置 MCP 工具层——71 个工具契约、项目/界面/组件/布局/搜索/变量/动画/素材/模板/审计/快照/撤销/权限 */
 window.DC_TEST.suite('MCP 工具', async (t) => {
   const { ok, DC, S, store } = t;
   const core = DC.mcpCore;
@@ -26,7 +26,7 @@ window.DC_TEST.suite('MCP 工具', async (t) => {
   try {
     /* ---------- 工具契约 ---------- */
     const toolList = core.listTools().tools;
-    ok('MCP · 工具总数 61', toolList.length === 61, String(toolList.length));
+  ok('MCP · 工具总数 71', toolList.length === 71, String(toolList.length));
     const names = new Set(toolList.map((x) => x.name));
     ok('MCP · 工具名唯一', names.size === toolList.length);
     const badSchema = toolList.filter((x) => !x.inputSchema || x.inputSchema.type !== 'object' || !x.inputSchema.properties || !x.description || x.description.length < 8);
@@ -267,7 +267,8 @@ window.DC_TEST.suite('MCP 工具', async (t) => {
     r = await call('dc_remove_asset', { path: 'mcp测试/红点.png', confirm: false });
     ok('MCP · 删除素材需 confirm', r.isError);
     r = await call('dc_remove_asset', { path: 'mcp测试/红点.png', confirm: true });
-    ok('MCP · 删除素材', !r.isError && !DC.assets.get('mcp测试/红点.png'));
+  ok('MCP · 删除素材移入回收站', !r.isError && !DC.assets.list().some((a) => a.path === 'mcp测试/红点.png')
+    && DC.assets.listTrash().some((a) => a.path === 'mcp测试/红点.png'));
 
     /* ---------- 模板 / 收藏 ---------- */
     r = await call('dc_list_library', {});
@@ -417,6 +418,60 @@ window.DC_TEST.suite('MCP 工具', async (t) => {
       r = await call('dc_open_project', { project_id: '不存在' });
       ok('MCP · 打开不存在项目报错', r.isError && r.text.indexOf('找不到项目') >= 0);
     }
+    /* ---------- v1.2.0 新工具回归 ---------- */
+    await call('dc_open_project', { project_id: projectId });
+    const png64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    r = await call('dc_add_assets', { items: [
+      { path: 'mcp测试/批A.png', base64: png64, mime: 'image/png' },
+      { path: 'mcp测试/批B.png', base64: png64, mime: 'image/png' }
+    ], dedupe: false });
+    ok('MCP v1.2.0 · dc_add_assets 批量添加', !r.isError && r.data && r.data.added === 2 && r.data.failed === 0, r.text.slice(0, 140));
+    r = await call('dc_add_assets', { items: [{ path: 'mcp测试/批C.png', base64: png64, mime: 'image/png' }], dedupe: true });
+    ok('MCP v1.2.0 · dc_add_assets 哈希去重', !r.isError && r.data && r.data.duplicate === 1 && r.data.items[0].duplicate_of === 'mcp测试/批A.png', r.text.slice(0, 160));
+    r = await call('dc_update_assets', { updates: [{ path: 'mcp测试/批A.png', new_path: 'mcp测试/批A2.png', add_tags: ['回归'] }] });
+    ok('MCP v1.2.0 · dc_update_assets 改名/标签', !r.isError && r.data && r.data.updated === 1 && !!DC.assets.get('mcp测试/批A2.png') && (DC.assets.get('mcp测试/批A2.png').tags || []).indexOf('回归') >= 0, r.text.slice(0, 160));
+    r = await call('dc_asset_usage', { path: 'mcp测试/批A2.png' });
+    ok('MCP v1.2.0 · dc_asset_usage 查询', !r.isError && r.data && r.data.exists === true && r.data.usage && typeof r.data.usage.count === 'number', r.text.slice(0, 140));
+    r = await call('dc_asset_doctor', {});
+    ok('MCP v1.2.0 · dc_asset_doctor 体检', !r.isError && r.data && r.data.duplicate_groups >= 1 && typeof r.data.total === 'number', r.text.slice(0, 140));
+    r = await call('dc_remove_assets', { paths: ['mcp测试/批A2.png'], confirm: true });
+    ok('MCP v1.2.0 · dc_remove_assets 移入回收站', !r.isError && r.data && r.data.removed === 1 && DC.assets.listTrash().some((a) => a.path === 'mcp测试/批A2.png'), r.text.slice(0, 160));
+    r = await call('dc_update_assets', { updates: [{ path: 'mcp测试/批A2.png', restore: true }] });
+    ok('MCP v1.2.0 · dc_update_assets 回收站恢复', !r.isError && r.data && r.data.updated === 1 && DC.assets.list().some((a) => a.path === 'mcp测试/批A2.png'), r.text.slice(0, 160));
+    // folder import（mock electronAPI.readAssetFolder）
+    const hadElectron = !!window.electronAPI;
+    const prevReadAssetFolder = window.electronAPI && window.electronAPI.readAssetFolder;
+    if (!window.electronAPI) window.electronAPI = {};
+    window.electronAPI.readAssetFolder = async () => ({ ok: true, dir: 'mock', files: [{ path: 'folder.png', base64: png64, size: 70, mime: 'image/png', w: 1, h: 1 }], total: 70, skipped: [] });
+    r = await call('dc_import_assets', { source_dir: 'C:/mock', destination: 'mcp测试/导入', dry_run: true });
+    ok('MCP v1.2.0 · dc_import_assets dry_run', !r.isError && r.data && r.data.count === 1 && r.data.dry_run === true, r.text.slice(0, 140));
+    r = await call('dc_import_assets', { source_dir: 'C:/mock', destination: 'mcp测试/导入', dedupe: false });
+    ok('MCP v1.2.0 · dc_import_assets 实际导入', !r.isError && r.data && r.data.added === 1 && !!DC.assets.get('mcp测试/导入/folder.png'), r.text.slice(0, 160));
+    if (prevReadAssetFolder) window.electronAPI.readAssetFolder = prevReadAssetFolder; else delete window.electronAPI.readAssetFolder;
+    if (!hadElectron) delete window.electronAPI;
+    // preview state
+    const prevPvMap = DC.prefs.get('previewVarsByDoc');
+    r = await call('dc_preview_state', { variables: { __mcp_preview: 7 }, save: false });
+    ok('MCP v1.2.0 · dc_preview_state 注入预览变量', !r.isError && r.data && r.data.active === true && r.data.variables.__mcp_preview === 7, r.text.slice(0, 140));
+    r = await call('dc_preview_state', { clear: true, save: false });
+    ok('MCP v1.2.0 · dc_preview_state 清除', !r.isError && r.data && r.data.active === false, r.text.slice(0, 100));
+    // simulate interaction
+    await call('dc_add_components', { comps: [{ name: 'MCP交互测试', type: 'texture', props: { x: 2, y: 2, width: 8, height: 8, texture: '255,0,0,255' }, actions: { click: "方法.消息('你好');" } }], screenshot: false });
+    r = await call('dc_simulate_interaction', { comp: 'MCP交互测试', event: 'click' });
+    ok('MCP v1.2.0 · dc_simulate_interaction', !r.isError && r.data && r.data.simulated === true && r.data.messages[0] === '你好', r.text.slice(0, 140));
+    await call('dc_add_components', { comps: [{ name: 'MCP条件测试', type: 'texture', props: { x: 4, y: 4, width: 8, height: 8, texture: '0,255,0,255' }, actions: { click: "if(方法.取变量('mcp_flag') == 1){ 方法.消息('已开启'); } else { 方法.消息('未开启'); }" } }], screenshot: false });
+    await call('dc_preview_state', { variables: { mcp_flag: 1 }, save: false });
+    r = await call('dc_simulate_interaction', { comp: 'MCP条件测试', event: 'click' });
+    ok('MCP v1.2.0 · dc_simulate_interaction 条件分支只执行命中的一支', !r.isError && r.data && r.data.branch === 'if 分支' && r.data.messages.length === 1 && r.data.messages[0] === '已开启', r.text.slice(0, 180));
+    await call('dc_preview_state', { clear: true, save: false });
+    r = await call('dc_audit_bindings', {});
+    ok('MCP v1.2.0 · dc_audit_bindings', !r.isError && r.data && Array.isArray(r.data.hardcoded_candidates), r.text.slice(0, 140));
+    // delete temp project
+    r = await call('dc_create_project', { name: 'MCP删除测试项目', empty: true, screenshot: false });
+    const delId = r.data && r.data.id;
+    await call('dc_open_project', { project_id: projectId });
+    if (delId) r = await call('dc_delete_project', { project_id: delId, confirm: true, screenshot: false });
+    ok('MCP v1.2.0 · dc_delete_project', !!delId && !r.isError && !(await DC.projects.list()).some((x) => x.id === delId), r.text.slice(0, 140));
   } finally {
     /* 清理：恢复原项目并删除测试项目 */
     try {

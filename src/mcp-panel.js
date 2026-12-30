@@ -252,6 +252,70 @@
       container.appendChild(el('div', 'mcp-empty', 'AI 连接功能仅在桌面程序中可用（浏览器环境没有本机 MCP 服务）。'));
       return;
     }
+    /* 0. 一键接入向导：自动开启 → 检测客户端 → 一键写入全部 → 自检 */
+    const quick = el('div', 'mcp-quick');
+    const quickInfo = el('div', 'mcp-quick-info');
+    quickInfo.appendChild(el('b', null, '一键把 MCP 添加到 AI 客户端'));
+    quickInfo.appendChild(el('div', 'set-sub', '自动开启服务、检测本机 AI 客户端，按所选方式写入配置并立即自检。只更新 dragoncore 条目，写入前自动备份原配置。'));
+    const quickActs = el('div', 'mcp-quick-acts');
+    const qTrans = el('select', 'select sm');
+    [['http', '流式 HTTP'], ['sse', '旧版 SSE'], ['stdio', 'stdio（兼容性最好）']].forEach(([v, n]) => { const o = el('option', null, n); o.value = v; qTrans.appendChild(o); });
+    qTrans.value = transport;
+    qTrans.onchange = () => { transport = qTrans.value; paintConfig(); };
+    quickActs.appendChild(qTrans);
+    const oneClick = async () => {
+      let cur = null;
+      try { cur = await api.status(); if (cur && cur.ok !== false) st = cur; } catch (e) { /* ignore */ }
+      if (!st || !st.enabled) {
+        try { const s = await api.setEnabled(true); if (s && s.ok !== false) { st = s; if (DC.mcpCore && DC.mcpCore.applyStatus) DC.mcpCore.applyStatus(s); } } catch (e) { /* ignore */ }
+      }
+      if (!st || !st.enabled) { DC.toast('开启 MCP 服务失败，请检查下方开关', 'err'); paint(); return; }
+      let items = [];
+      try { const r = await api.clientConfigs(); items = (r && r.ok !== false && Array.isArray(r.items)) ? r.items : []; } catch (e) { items = []; }
+      if (!items.length) { DC.toast('没有检测到可自动配置的 AI 客户端；请复制下方「接入配置」手动粘贴', 'warn'); return; }
+      const tpName = qTrans.value === 'stdio' ? 'stdio' : qTrans.value === 'sse' ? 'SSE' : '流式 HTTP';
+      const ok = await DC.confirm('即将把 MCP 配置（' + tpName + '）写入以下 AI 客户端：\n\n'
+        + items.map((it) => '· ' + it.label + (it.exists ? '（已有配置，会先备份）' : '（将新建配置）')).join('\n')
+        + '\n\n只覆盖 dragoncore 条目，其余配置不动。是否继续？', { okText: '一键写入' });
+      if (!ok) return;
+      const results = [];
+      for (const it of items) {
+        try {
+          const r = await api.writeClientConfig({ id: it.id, transport: qTrans.value });
+          if (r && r.ok !== false) results.push({ label: it.label, ok: true, backup: !!r.backup });
+          else results.push({ label: it.label, ok: false, error: (r && r.error) || '未知错误' });
+        } catch (e) { results.push({ label: it.label, ok: false, error: (e && e.message) || String(e) }); }
+      }
+      let testText = '';
+      try { const t = await api.test(); testText = (t && t.ok) ? ('自检通过 · ' + t.tools + ' 个工具可用') : ('自检失败：' + ((t && t.error) || '未知错误')); } catch (e) { testText = '自检失败：' + ((e && e.message) || e); }
+      const good = results.filter((x) => x.ok), bad = results.filter((x) => !x.ok);
+      if (DC.modal && DC.modal.open) {
+        DC.modal.open({
+          title: '一键添加 MCP · ' + (bad.length ? '部分完成' : '完成'),
+          wide: true,
+          body: (body) => {
+            body.appendChild(DC.modal.hint('传输方式：' + tpName + '。' + testText + '。若客户端已在运行，请完全退出后重新打开，使其加载新的 MCP 配置。'));
+            const list = el('div', 'mcp-oneres');
+            results.forEach((x) => {
+              const rowEl = el('div', 'mcp-oneres-row ' + (x.ok ? 'ok' : 'bad'));
+              rowEl.appendChild(el('b', null, (x.ok ? '✓ ' : '✕ ') + x.label));
+              rowEl.appendChild(el('span', null, x.ok ? ('已写入' + (x.backup ? '，原配置已备份' : '，新建配置')) : ('失败：' + x.error)));
+              list.appendChild(rowEl);
+            });
+            body.appendChild(list);
+            const tip = el('div', 'set-sub', good.length + ' 个成功' + (bad.length ? '，' + bad.length + ' 个失败' : '') + '。原配置备份可在下方「本机客户端配置助手」中一键还原。');
+            body.appendChild(tip);
+          }
+        });
+      }
+      DC.toast('MCP 一键接入：' + good.length + ' 个成功' + (bad.length ? '，' + bad.length + ' 个失败' : '') + ' · ' + testText, bad.length ? 'warn' : 'ok');
+      loadStatus();
+    };
+    quickActs.appendChild(btn('一键添加 MCP', 'sm primary', oneClick));
+    quick.appendChild(quickInfo);
+    quick.appendChild(quickActs);
+    container.appendChild(quick);
+
     /* 1. 连接状态 */
     toggleRow = el('div', 'mcp-status', '正在读取…');
     const toggleHost = el('div', 'mcp-toggle-wrap');

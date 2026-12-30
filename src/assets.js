@@ -13,6 +13,7 @@
   let db = null;
   let active = 'legacy';
   const cache = new Map();      // key(projectId::path) -> asset
+  let assetUndo = null;         // 上一次素材操作的备份（当前项目素材 + 文档/共享层快照）
   /* 已完整加载 dataUrl 的项目；其它项目只保留元数据，打开时再按需加载 */
   const fullLoaded = new Set();
   const listeners = [];
@@ -22,6 +23,43 @@
   });
 
   const keyOf = (pid, path) => (pid || 'legacy') + '::' + path;
+
+  /* 素材操作的一步撤销：快照当前项目全部素材（含 Blob 引用）+ store 文档/共享层快照。
+     与文档撤销栈分开，只保留最近一次素材操作，避免误撤手工编辑。 */
+  function beginAssetOp(label) {
+    try {
+      const assets = Array.from(cache.values()).filter((a) => a.projectId === active)
+        .map((a) => Object.assign({}, a, { tags: Array.isArray(a.tags) ? a.tags.slice() : [] }));
+      let docs = null;
+      try { docs = (DC.store && typeof DC.store.snapshot === 'function') ? DC.store.snapshot() : null; } catch (e) { docs = null; }
+      assetUndo = { pid: active, label: String(label || '素材操作'), assets: assets, docs: docs };
+    } catch (e) { assetUndo = null; }
+  }
+  const undoLabel = () => (assetUndo && assetUndo.pid === active ? assetUndo.label : '');
+  async function undoAssetOp() {
+    const b = assetUndo;
+    if (!b) throw new Error('没有可撤销的素材操作');
+    if (b.pid !== active) throw new Error('只能撤销当前项目的素材操作');
+    const current = Array.from(cache.values()).filter((a) => a.projectId === active);
+    for (const a of current) {
+      try { await write((store) => store.delete(a.key), '素材撤销删除当前记录失败：' + a.path, false); } catch (e) { /* continue */ }
+      cache.delete(a.key);
+    }
+    for (const rec of b.assets) {
+      const stored = Object.assign({}, rec);
+      if (stored.blob) delete stored.dataUrl;
+      try { await write((store) => store.put(stored), '素材撤销写入备份失败：' + rec.path, false); cache.set(rec.key, rec); } catch (e) { /* continue */ }
+    }
+    fullLoaded.add(active);
+    assetUndo = null;
+    emit();
+    try {
+      if (DC.store && typeof DC.store.restore === 'function' && b.docs) DC.store.restore(b.docs);
+      if (DC.render && DC.render.invalidateInner) DC.render.invalidateInner();
+      if (DC.app && DC.app.refreshAll) DC.app.refreshAll();
+    } catch (e) { diag('assets', '素材撤销后刷新界面失败', e); }
+    return { label: b.label, restored: b.assets.length };
+  }
 
   const errText = (e) => (e && e.message) || String(e || '未知错误');
   const diag = (type, msg, e) => {
@@ -189,6 +227,20 @@
     });
   }
 
+  async function sha256OfBlob(blob) {
+    try {
+      if (blob && blob.arrayBuffer && window.crypto && crypto.subtle) {
+        const buf = await blob.arrayBuffer();
+        const dig = await crypto.subtle.digest('SHA-256', buf);
+        return Array.from(new Uint8Array(dig)).map((b) => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch (e) { diag('assets', '素材哈希计算失败', e); }
+    return '';
+  }
+  async function hashOfDataUrl(dataUrl) {
+    try { return await sha256OfBlob(await dataUrlToBlob(dataUrl)); } catch (e) { return ''; }
+  }
+
   /* 按项目把 dataUrl 真正读进内存（打开项目 / 跨项目复制 / 导出时调用） */
   async function ensureProject(pid) {
     if (!db || !pid || fullLoaded.has(pid)) return 0;
@@ -261,7 +313,7 @@
     const dataUrl = await readFile(file);
     const path = pathOverride || file.name.replace(/\s+/g, '_');
     const size = font ? { w: 0, h: 0 } : await imageSize(dataUrl);
-    const asset = { path, name: path.split('/').pop(), dataUrl, w: size.w, h: size.h, font, added: Date.now(), projectId: active };
+    const asset = { path, name: path.split('/').pop(), dataUrl, w: size.w, h: size.h, font, added: Date.now(), projectId: active, mime: file.type || '' };
     return put(asset);
   }
 
@@ -280,6 +332,11 @@
       try { dataUrl = await blobToDataUrl(blob); }
       catch (e) { dataUrl = ''; diag('assets', '素材 Blob 预览转换失败：' + asset.path, e); }
     }
+    const existing = cache.get(keyOf(pid, asset.path));
+    let hash = asset.hash || '';
+    if (!hash) {
+      hash = blob ? await sha256OfBlob(blob) : await hashOfDataUrl(dataUrl);
+    }
     const meta = {
       key: keyOf(pid, asset.path),
       projectId: pid,
@@ -288,9 +345,14 @@
       w: asset.w || 0,
       h: asset.h || 0,
       font: !!asset.font || isFontName(asset.path),
-      hash: asset.hash || '',
-      tags: Array.isArray(asset.tags) ? asset.tags.slice() : [],
-      added: asset.added || Date.now()
+      hash: hash || '',
+      bytes: Number(asset.bytes) || (blob && blob.size) || (asset.dataUrl ? Math.round(String(asset.dataUrl).length * 0.75) : 0),
+      mime: asset.mime || (blob && blob.type) || '',
+      tags: Array.isArray(asset.tags) ? asset.tags.slice() : (existing && Array.isArray(existing.tags) ? existing.tags.slice() : []),
+      favorite: asset.favorite !== undefined ? !!asset.favorite : !!(existing && existing.favorite),
+      added: asset.added || (existing && existing.added) || Date.now(),
+      updated: Date.now(),
+      trash: asset.trash !== undefined ? asset.trash : 0
     };
     const a = Object.assign({}, meta, { dataUrl, blob: blob || undefined });
     if (db) {
@@ -304,7 +366,8 @@
     return a;
   }
 
-  async function remove(path) {
+  async function remove(path, opts) {
+    if (!(opts && opts.noBackup)) beginAssetOp('删除素材 ' + path);
     return removeByKey(keyOf(active, path));
   }
 
@@ -316,6 +379,7 @@
   }
 
   async function clear() {
+    beginAssetOp('清空素材库');
     const keys = Array.from(cache.values()).filter((a) => a.projectId === active).map((a) => a.key);
     if (!db) throw storageError('清空素材失败：本地存储不可用');
     if (db && keys.length) {
@@ -373,10 +437,188 @@
     });
   }
   const listFor = (pid) => Array.from(cache.values())
-    .filter((a) => a.projectId === (pid || active))
+    .filter((a) => a.projectId === (pid || active) && !a.trash)
     .sort((a, b) => a.path.localeCompare(b.path));
+  const listTrashFor = (pid) => Array.from(cache.values())
+    .filter((a) => a.projectId === (pid || active) && a.trash)
+    .sort((a, b) => (b.trash || 0) - (a.trash || 0));
   const list = () => listFor(active);
+  const listTrash = () => listTrashFor(active);
   const url = (path) => { const a = get(path); return a ? a.dataUrl : null; };
+  const findByHash = (hash, pid) => (hash ? listFor(pid).find((a) => a.hash === hash) || null : null);
+
+  /* 递归替换项目里的素材路径引用（界面组件、画布背景/参考图、共享层）。 */
+  function rewriteRefs(oldPath, newPath) {
+    if (!oldPath || !newPath || oldPath === newPath) return 0;
+    let hits = 0;
+    const seen = new WeakSet();
+    const walk = (val) => {
+      if (typeof val === 'string') {
+        if (val === oldPath) { hits++; return newPath; }
+        /* 动态表达式/字符串拼接里的素材路径（如 "条件 ? 'a.png' : 'b.png'"）也一并重链 */
+        if (val.indexOf(oldPath) >= 0) { hits++; return val.split(oldPath).join(newPath); }
+        return val;
+      }
+      if (!val || typeof val !== 'object') return val;
+      if (seen.has(val)) return val;
+      seen.add(val);
+      if (Array.isArray(val)) { for (let i = 0; i < val.length; i++) val[i] = walk(val[i]); return val; }
+      Object.keys(val).forEach((k) => {
+        if (k === 'id' || k === 'key' || k === 'projectId' || k === 'dataUrl' || k === 'blob') return;
+        const nv = walk(val[k]);
+        if (nv !== val[k]) val[k] = nv;
+      });
+      return val;
+    };
+    const apply = () => {
+      try {
+        const docs = DC.store && DC.store.docList ? DC.store.docList() : [];
+        docs.forEach((d) => walk(d));
+        const p = DC.projects && DC.projects.active ? DC.projects.active() : null;
+        if (p) {
+          ['settings', 'constants', 'theme', 'tokens', 'fonts', 'funcLib', 'sharedSlots', 'slotRegistry', 'slotScript'].forEach((k) => {
+            if (p[k] && typeof p[k] === 'object') walk(p[k]);
+          });
+        }
+      } catch (e) { diag('assets', '素材引用重链失败', e); }
+    };
+    try {
+      if (DC.store && typeof DC.store.transaction === 'function') {
+        DC.store.transaction(apply, '素材引用重链 ' + oldPath + ' → ' + newPath);
+        if (DC.autosave) DC.autosave();
+      } else apply();
+    } catch (e) { apply(); diag('assets', '素材引用重链事务失败，已直接改写', e); }
+    return hits;
+  }
+
+  function cleanRelPath(raw) {
+    let p = String(raw === undefined || raw === null ? '' : raw).trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+/g, '/');
+    if (!p || p.split('/').some((seg) => seg === '..' || seg === '.')) throw new Error('素材路径不合法：' + raw);
+    if (/[\u0000-\u001f<>:"|?*]/.test(p)) throw new Error('素材路径包含非法字符：' + raw);
+    return p;
+  }
+  const recForStore = (a) => {
+    const r = Object.assign({}, a);
+    if (r.blob) delete r.dataUrl;
+    return r;
+  };
+
+  /* 重命名/移动素材：写入新路径 → 删旧记录 → 全项目重写引用。失败时保留原记录。 */
+  async function rename(oldPath, newPath, opts) {
+    const from = cleanRelPath(oldPath);
+    const to = cleanRelPath(newPath);
+    const a = get(from);
+    if (!a) throw new Error('素材不存在：' + from);
+    if (from === to) return { path: to, from, changed: 0 };
+    if (get(to) && !(opts && opts.overwrite)) throw new Error('目标路径已有素材：' + to + '（传 overwrite=true 可覆盖）');
+    if (!(opts && opts.noBackup)) beginAssetOp('重命名素材 ' + from + ' → ' + to);
+    const next = Object.assign({}, a, { path: to, name: to.split('/').pop(), key: keyOf(active, to), updated: Date.now(), trash: 0 });
+    await put(next);
+    await removeByKey(a.key);
+    let hits = 0;
+    try { hits = rewriteRefs(from, to); } catch (e) { diag('assets', '素材改名后引用同步失败：' + from + ' → ' + to, e); }
+    try {
+      if (DC.render && DC.render.invalidateInner) DC.render.invalidateInner();
+      if (DC.app && DC.app.refreshAll) DC.app.refreshAll();
+    } catch (e) { /* ignore */ }
+    return { path: to, from, changed: hits };
+  }
+  async function move(path, folder) {
+    const f = String(folder || '').trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+    const base = cleanRelPath(path).split('/').pop();
+    return rename(path, (f ? f + '/' : '') + base);
+  }
+
+  async function trash(path, opts) {
+    const a = get(path);
+    if (!a) throw new Error('素材不存在：' + path);
+    if (!(opts && opts.noBackup)) beginAssetOp('移入回收站 ' + path);
+    const when = Date.now();
+    await write((store) => store.put(Object.assign(recForStore(a), { trash: when, updated: when })), '素材移入回收站失败：' + path);
+    a.trash = when; a.updated = when;
+    emit();
+    return { path: a.path, trash: when };
+  }
+  async function restore(path, opts) {
+    const a = get(path);
+    if (!a) throw new Error('素材不存在：' + path);
+    if (!a.trash) return { path: a.path, restored: false };
+    if (!(opts && opts.noBackup)) beginAssetOp('恢复素材 ' + path);
+    await write((store) => store.put(Object.assign(recForStore(a), { trash: 0, updated: Date.now() })), '恢复素材失败：' + path);
+    a.trash = 0; a.updated = Date.now();
+    emit();
+    return { path: a.path, restored: true };
+  }
+  async function purgeTrash() {
+    beginAssetOp('清空回收站');
+    let n = 0;
+    for (const a of listTrashFor(active).slice()) { await removeByKey(a.key); n++; }
+    return n;
+  }
+  async function trashMany(paths) {
+    beginAssetOp('批量移入回收站');
+    let n = 0;
+    for (const raw of (paths || [])) {
+      try { await trash(raw, { noBackup: true }); n++; } catch (e) { /* ignore */ }
+    }
+    return n;
+  }
+  function duplicates(pid) {
+    const all = listFor(pid);
+    const groups = new Map();
+    all.forEach((a) => {
+      const key = a.hash || ((a.dataUrl ? (a.dataUrl.length + '|' + a.dataUrl.slice(0, 100) + '|' + a.dataUrl.slice(-80)) : '') || (a.path + '#' + a.added));
+      if (!a.hash && !a.dataUrl) return;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(a);
+    });
+    return Array.from(groups.values()).filter((g) => g.length > 1);
+  }
+  async function mergeDuplicates(paths, keepPath) {
+    const keep = cleanRelPath(keepPath);
+    if (!get(keep)) throw new Error('保留的素材不存在：' + keep);
+    beginAssetOp('合并重复素材 → ' + keep);
+    let changed = 0, removed = 0;
+    for (const p of (paths || []).map(cleanRelPath)) {
+      if (p === keep) continue;
+      const a = get(p);
+      if (!a) continue;
+      changed += rewriteRefs(p, keep);
+      await removeByKey(a.key);
+      removed++;
+    }
+    try { if (DC.render && DC.render.invalidateInner) DC.render.invalidateInner(); if (DC.app && DC.app.refreshAll) DC.app.refreshAll(); } catch (e) { /* ignore */ }
+    return { kept: keep, removed, references_rewritten: changed };
+  }
+
+  /* 素材引用索引：界面组件 + 画布背景/参考图。missing 也收进来，供素材中心/体检/工具复用。 */
+  function usageIndex() {
+    const byPath = {};
+    const seen = new WeakSet();
+    const add = (path, ref) => {
+      const p = String(path || '').trim();
+      if (!p || p.indexOf('方法') >= 0 || isColor(p)) return;
+      if (!byPath[p]) byPath[p] = { count: 0, refs: [] };
+      byPath[p].count++;
+      if (byPath[p].refs.length < 30) byPath[p].refs.push(ref);
+    };
+    const docs = DC.store && DC.store.docList ? DC.store.docList() : [];
+    docs.forEach((d) => {
+      if (d.bgAsset) add(d.bgAsset, { docId: d.id, docName: d.name, compId: '', compName: '（画布背景）', prop: 'bgAsset' });
+      if (d.refAsset) add(d.refAsset, { docId: d.id, docName: d.name, compId: '', compName: '（参考图）', prop: 'refAsset' });
+      (d.comps || []).forEach((c) => {
+        ['texture', 'textureHovered', 'font'].forEach((k) => {
+          const v = c.p && c.p[k];
+          if (typeof v === 'string' && v.trim()) add(v, { docId: d.id, docName: d.name, compId: c.id, compName: c.name, prop: k });
+        });
+      });
+    });
+    return byPath;
+  }
+  function missingAssets() {
+    const idx = usageIndex();
+    return Object.keys(idx).filter((p) => !get(p)).map((p) => ({ path: p, count: idx[p].count, refs: idx[p].refs }));
+  }
 
   /* 旧版 legacy 素材改归迁移项目 */
   async function reassign(from, to) {
@@ -587,7 +829,10 @@
   }
 
   DC.assets = {
-    init, setProject, ensureProject, projectId, addFile, put, remove, clear, get, rawRecord, list, listFor, url,
+    init, setProject, ensureProject, projectId, addFile, put, remove, clear, get, rawRecord, list, listFor, listTrash, url,
+    rename, move, trash, trashMany, restore, purgeTrash, duplicates, mergeDuplicates, usageIndex, missingAssets, findByHash,
+    hashOfDataUrl, rewriteRefs, cleanRelPath,
+    beginAssetOp, undoAssetOp, assetUndoLabel: undoLabel,
     onChange, isColor, readFile, imageSize, isFontName, reassign, migrateToBlob, removeProject, copyProject,
     missingProjectPaths, importFromPack,
     isFont: (p) => { const a = get(p); return !!(a && a.font); }

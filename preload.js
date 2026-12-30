@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   backupAll: (opt) => ipcRenderer.invoke('backup-all', opt),
   pickFolder: (opt) => ipcRenderer.invoke('pick-folder', opt),
   readPackAssets: (opt) => ipcRenderer.invoke('read-pack-assets', opt),
+  readAssetFolder: (opt) => ipcRenderer.invoke('read-asset-folder', opt || {}),
   setKeymap: (km) => ipcRenderer.send('set-keymap', km),
   userData: process.env.DC_USERDATA || '',
   runtime: {

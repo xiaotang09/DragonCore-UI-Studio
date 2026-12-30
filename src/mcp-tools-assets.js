@@ -203,7 +203,7 @@
     },
     {
       name: 'dc_remove_asset', title: '删除素材', domain: 'assets', perm: 'assets', write: true, destructive: true, visual: true,
-      description: '从当前项目素材库删除一个素材（需 confirm: true 并在编辑器内确认）。会先提示该素材仍被引用的次数；删除后引用处会显示缺图角标。',
+      description: '把当前项目素材库的一个素材移入回收站（需 confirm: true 并在编辑器内确认；可在素材工作台或 dc_update_assets restore=true 恢复）。会提示该素材仍被引用的次数；移入后引用处会显示缺图角标。',
       inputSchema: {
         type: 'object',
         properties: {
@@ -221,12 +221,13 @@
         if (!path) throw new Error('path 不能为空');
         if (!DC.assets.get(path)) throw new Error('素材不存在：' + path);
         const usage = assetUsageMap()[path];
-        await DC.assets.remove(path);
+        await DC.assets.trash(path);
         try { if (DC.app && DC.app.renderAssets) DC.app.renderAssets(); } catch (e) { /* ignore */ }
         return {
           removed: path,
+          trashed: true,
           still_referenced: usage ? usage.count : 0,
-          note: usage && usage.count ? '该素材仍被 ' + usage.count + ' 处引用，界面会显示缺图角标，记得一起修改' : '已删除'
+          note: (usage && usage.count ? '该素材仍被 ' + usage.count + ' 处引用，界面会显示缺图角标，记得一起修改；' : '') + '已移入回收站，可恢复'
         };
       }
     },

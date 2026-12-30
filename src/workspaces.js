@@ -188,6 +188,9 @@
     if (current === 'assets') paintAssetList(stats.assets);
     if (current === 'run') paintRuntime();
     if (current === 'logic') renderLogicPanel();
+    if (current === 'assets' && DC.assetHub && typeof DC.assetHub.refresh === 'function') {
+      try { DC.assetHub.refresh(); } catch (e) { /* ignore */ }
+    }
     const preview = $('btn-preview-quick');
     if (preview) {
       preview.classList.toggle('on', !!S.preview);

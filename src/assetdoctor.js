@@ -27,16 +27,22 @@
     const used = docRefs();
     const unused = [];
     const groups = new Map();
-    all.forEach((a) => {
-      if (!used.has(a.path)) unused.push(a);
-      if (a.font) return;
-      const url = String(a.dataUrl || '');
-      const key = url.length + '|' + url.slice(0, 160) + '|' + url.slice(-120);
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(a);
-    });
-    const dupes = Array.from(groups.values()).filter((g) => g.length > 1);
-    return { all, used, unused, dupes };
+    all.forEach((a) => { if (!used.has(a.path)) unused.push(a); });
+    let dupes = [];
+    if (DC.assets && typeof DC.assets.duplicates === 'function') {
+      try { dupes = DC.assets.duplicates(undefined) || []; } catch (e) { dupes = []; }
+    } else {
+      all.forEach((a) => {
+        const url = String(a.dataUrl || '');
+        const key = url.length + '|' + url.slice(0, 160) + '|' + url.slice(-120);
+        if (!key || !url) return;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(a);
+      });
+      dupes = Array.from(groups.values()).filter((g) => g.length > 1);
+    }
+    const missing = DC.assets && DC.assets.missingAssets ? DC.assets.missingAssets() : [];
+    return { all, used, unused, dupes, missing };
   }
 
   function openDialog() {
@@ -87,12 +93,14 @@
           del.className = 'btn xs';
           del.textContent = '删除重复 ' + (g.length - 1) + ' 个';
           del.onclick = async () => {
-            const dupPaths = g.slice(1).map((a) => a.path);
-            const yes = await DC.confirm('保留「' + g[0].path + '」，删除重复的：\n' + dupPaths.join('\n') + '\n\n删除后无法撤销。', { danger: true, okText: '删除重复' });
-            if (!yes) return;
-            for (const p of dupPaths) { try { await DC.assets.remove(p); } catch (e) { /* ignore */ } }
+          const dupPaths = g.slice(1).map((a) => a.path);
+          const yes = await DC.confirm('保留「' + g[0].path + '」，合并其余 ' + dupPaths.length + ' 个重复素材：\n' + dupPaths.join('\n') + '\n\n所有引用会先自动重链到保留项，再移除重复项（重链会进入撤销历史）。', { okText: '合并重复' });
+          if (!yes) return;
+          try {
+            const res = await DC.assets.mergeDuplicates(dupPaths, g[0].path);
             DC.modal.close();
-            DC.toast('已删除 ' + dupPaths.length + ' 个重复贴图', 'ok');
+            DC.toast('已合并 ' + res.removed + ' 个重复素材，重链 ' + res.references_rewritten + ' 处引用', 'ok');
+          } catch (e) { DC.toast('合并失败：' + ((e && e.message) || e), 'err'); }
           };
           row.appendChild(del);
           return row;
@@ -113,12 +121,11 @@
         clear.disabled = !info.unused.length;
         clear.onclick = async () => {
           const paths = info.unused.map((a) => a.path);
-          const yes = await DC.confirm('删除 ' + paths.length + ' 个未被引用的素材？\n' + paths.slice(0, 12).join('\n') + (paths.length > 12 ? '\n…' : '') + '\n\n删除后无法撤销。', { danger: true, okText: '清理' });
+          const yes = await DC.confirm('把 ' + paths.length + ' 个未被引用的素材移入回收站？\n' + paths.slice(0, 12).join('\n') + (paths.length > 12 ? '\n…' : '') + '\n\n可在「素材工作台 → 回收站」恢复，也可在素材工作台点击「撤销上次素材操作」。', { danger: true, okText: '移入回收站' });
           if (!yes) return;
-          let n = 0;
-          for (const p of paths) { try { await DC.assets.remove(p); n++; } catch (e) { /* ignore */ } }
+          const n = await DC.assets.trashMany(paths);
           DC.modal.close();
-          DC.toast('已清理 ' + n + ' 个未使用素材', 'ok');
+          DC.toast('已把 ' + n + ' 个未使用素材移入回收站', 'ok');
         };
         body.appendChild(clear);
       }

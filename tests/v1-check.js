@@ -19,9 +19,9 @@ function staticChecks(check) {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const lock = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8'));
   const diag = fs.readFileSync(path.join(ROOT, 'src', 'diagnostics.js'), 'utf8');
-  check('版本 · package.json 1.1.0', pkg.version === '1.1.0', pkg.version);
-  check('版本 · lock 根与包内 1.1.0', lock.version === '1.1.0' && lock.packages && lock.packages[''] && lock.packages[''].version === '1.1.0');
-  check('版本 · DC.VERSION 1.1.0', /DC\.VERSION = '1\.1\.0'/.test(diag));
+  check('版本 · package.json 1.2.0', pkg.version === '1.2.0', pkg.version);
+  check('版本 · lock 根与包内 1.2.0', lock.version === '1.2.0' && lock.packages && lock.packages[''] && lock.packages[''].version === '1.2.0');
+  check('版本 · DC.VERSION 1.2.0', /DC\.VERSION = '1\.2\.0'/.test(diag));
   check('样式 · 旧 style.css 已移除', !fs.existsSync(path.join(ROOT, 'src', 'style.css')));
   const cssFiles = fs.readdirSync(path.join(ROOT, 'src', 'styles')).filter((f) => f.endsWith('.css'));
   let hard = 0, total = 0;
@@ -76,7 +76,7 @@ app.whenReady().then(async () => {
       const out = [];
       const ok = (n, c, d) => out.push({ n, c: !!c, d: d === undefined ? '' : String(d) });
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-      ok('运行版本 1.1.0', DC.VERSION === '1.1.0', DC.VERSION);
+      ok('运行版本 1.2.0', DC.VERSION === '1.2.0', DC.VERSION);
       ok('主题包 8 套（含石墨/极光）', DC.prefs.THEMES.length === 8 && DC.prefs.THEMES.some((t) => t.k === 'graphite') && DC.prefs.THEMES.some((t) => t.k === 'aurora'), DC.prefs.THEMES.length);
       DC.prefs.set('theme', 'aurora'); DC.prefs.set('mode', 'light');
       await sleep(40);
@@ -302,6 +302,74 @@ app.whenReady().then(async () => {
       ok('槽位网格 · 重复生成时编号顺延且组件名不重名', g2.shifted === true && g2.startId === 8 && idsAll.indexOf('testgrid_8') >= 0 && new Set(idsAll).size === idsAll.length
         && new Set(namesAll).size === namesAll.length, JSON.stringify({ shifted: g2.shifted, start: g2.startId, ids: idsAll.slice(-3) }));
       DC.store.removeComps(gAfter2.map((c) => c.id));
+      await sleep(20);
+
+      // v1.2.0 素材工作台（资源页大改）
+      const hubPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      await DC.assets.put({ path: 'elysia-hub-test.png', dataUrl: hubPng });
+      await sleep(40);
+      DC.workspaces.show('assets', false);
+      await sleep(70);
+      ok('素材工作台 · 资源页渲染卡片与筛选', !!document.querySelector('#ah-grid .ah-card') && document.querySelectorAll('#ah-filters [data-ah-filter]').length >= 7
+        && document.getElementById('ws-asset-list').textContent.indexOf('elysia-hub-test.png') >= 0,
+        document.querySelectorAll('#ah-grid .ah-card').length + ' 张卡片');
+      const ahSearch = document.getElementById('ah-search');
+      if (ahSearch) { ahSearch.value = 'elysia-hub-test'; ahSearch.dispatchEvent(new Event('input', { bubbles: true })); }
+      await sleep(30);
+      ok('素材工作台 · 搜索过滤', document.querySelectorAll('#ah-grid .ah-card').length === 1 && document.querySelector('#ah-grid .ah-card').textContent.indexOf('elysia-hub-test') >= 0);
+      const ahCardZoom = document.querySelector('#ah-grid .ah-card-zoom');
+      ok('素材工作台 · 素材卡片提供放大按钮', !!ahCardZoom);
+      if (ahCardZoom) ahCardZoom.click(); else document.querySelector('#ah-grid .ah-card').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await sleep(50);
+      ok('素材工作台 · 卡片放大按钮/双击打开灯箱', !!document.querySelector('.ah-lightbox'));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await sleep(30);
+      document.querySelector('#ah-grid .ah-card').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      await sleep(60);
+      const ahLb2 = document.querySelector('.ah-lightbox');
+      const ahWheel0 = ahLb2 && ahLb2.querySelector('#ah-lightbox-pct') ? ahLb2.querySelector('#ah-lightbox-pct').textContent : '';
+      if (ahLb2) { const stg = ahLb2.querySelector('.ah-lightbox-stage'); if (stg) stg.dispatchEvent(new WheelEvent('wheel', { deltaY: -120, bubbles: true, cancelable: true })); }
+      await sleep(30);
+      const ahWheel1 = ahLb2 && ahLb2.querySelector('#ah-lightbox-pct') ? ahLb2.querySelector('#ah-lightbox-pct').textContent : '';
+      ok('素材工作台 · 双击图片打开灯箱并可用滚轮缩放', !!ahLb2 && !!ahWheel0 && !!ahWheel1 && ahWheel1 !== ahWheel0, ahWheel0 + ' → ' + ahWheel1);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await sleep(30);
+      document.querySelector('#ah-grid .ah-card').click();
+      await sleep(30);
+      ok('素材工作台 · 点击卡片显示详情面板', document.getElementById('ah-detail').textContent.indexOf('elysia-hub-test') >= 0 && !!document.getElementById('ah-d-path'));
+      const ahZoomBtn = document.getElementById('ah-d-zoom');
+      if (ahZoomBtn) ahZoomBtn.click();
+      await sleep(60);
+      const ahLightbox = document.querySelector('.ah-lightbox');
+      const ahPctBefore = ahLightbox && ahLightbox.querySelector('#ah-lightbox-pct') ? ahLightbox.querySelector('#ah-lightbox-pct').textContent : '';
+      if (ahLightbox) { const zi = ahLightbox.querySelector('#ah-lightbox-zoom-in'); if (zi) zi.click(); }
+      await sleep(30);
+      const ahPctAfter = ahLightbox && ahLightbox.querySelector('#ah-lightbox-pct') ? ahLightbox.querySelector('#ah-lightbox-pct').textContent : '';
+      ok('素材工作台 · 放大查看灯箱与缩放按钮', !!ahLightbox && !!ahLightbox.querySelector('img') && !!ahPctBefore && !!ahPctAfter && ahPctAfter !== ahPctBefore,
+        ahPctBefore + ' → ' + ahPctAfter);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await sleep(30);
+      ok('素材工作台 · Esc 关闭放大灯箱', !document.querySelector('.ah-lightbox'));
+      const hubNewPath = '__v120hub/renamed.png';
+      if (document.getElementById('ah-d-path')) document.getElementById('ah-d-path').value = hubNewPath;
+      if (document.getElementById('ah-d-rename')) document.getElementById('ah-d-rename').click();
+      await sleep(100);
+      ok('素材工作台 · 详情改名自动重链路径', !!DC.assets.get(hubNewPath) && !DC.assets.get('elysia-hub-test.png'),
+        DC.assets.list().map((a) => a.path).slice(-3).join(', '));
+      await DC.assets.trash(hubNewPath);
+      DC.workspaces.refresh();
+      await sleep(60);
+      if (ahSearch) { ahSearch.value = ''; ahSearch.dispatchEvent(new Event('input', { bubbles: true })); }
+      await sleep(20);
+      const ahTrash = document.querySelector('#ah-filters [data-ah-filter="trash"]');
+      if (ahTrash) ahTrash.click();
+      await sleep(30);
+      ok('素材工作台 · 回收站视图列出已移入素材', document.querySelectorAll('#ah-grid .ah-card').length >= 1 && document.getElementById('ah-grid').textContent.indexOf('renamed.png') >= 0,
+        document.querySelectorAll('#ah-grid .ah-card').length + ' 项');
+      await DC.assets.restore(hubNewPath);
+      await DC.assets.remove(hubNewPath);
+      await sleep(30);
+      DC.workspaces.show('design', false);
       await sleep(20);
 
       // 懒加载：生产页初始未加载 mockup / favorites / samples

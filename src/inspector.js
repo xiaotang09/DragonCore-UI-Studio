@@ -1882,11 +1882,39 @@
     store.pushHistory('画布匹配客户端 ' + d.canvas.w + '×' + d.canvas.h + ' → ' + w + '×' + hh);
     if (scaleComps && (sx !== 1 || sy !== 1)) {
       d.comps.forEach((c) => {
+        const p = c.p || {};
+        /* 标签的字号不在 width/height 里，而在 CSS 的固定 10px + p.scale：
+           只按比例改 width/height 会让标签相对图片变小。数字坐标的标签用等比 scale 放大并保留可视框。 */
+        if (c.type === 'label') {
+          const xs = p.x, ys = p.y, ws = p.width, hs = p.height;
+          const hasExpr = [xs, ys, ws, hs].some((v) => R.isExpr(v));
+          if (!hasExpr) {
+            const x0 = parseFloat(xs), y0 = parseFloat(ys), w0 = parseFloat(ws), h0 = parseFloat(hs);
+            if ([x0, y0, w0, h0].every(Number.isFinite) && w0 > 0 && h0 > 0) {
+              let s0 = parseFloat(p.scale);
+              if (!Number.isFinite(s0) || s0 <= 0) s0 = 1;
+              const centerLabel = p.center === true || p.center === 'true';
+              const left0 = centerLabel ? x0 - (w0 * s0) / 2 : x0 - (w0 * s0 - w0) / 2;
+              const top0 = y0 - (h0 * s0 - h0) / 2;
+              const left1 = left0 * sx, top1 = top0 * sy;
+              const s1 = s0 * sx;
+              const w1 = w0;                          // 盒子不放大，字体通过 scale 等比放大
+              const h1 = Math.abs(sy - sx) < 1e-6 ? h0 : h0 * (sy / sx);
+              const rnd = (n, d) => Math.round(n * Math.pow(10, d || 2)) / Math.pow(10, d || 2);
+              p.width = rnd(w1);
+              p.height = rnd(h1);
+              p.scale = rnd(s1, 4);
+              p.x = rnd(centerLabel ? left1 + (w1 * s1) / 2 : left1 + (w1 * s1 - w1) / 2);
+              p.y = rnd(top1 + (h1 * s1 - h1) / 2);
+              return;
+            }
+          }
+        }
         ['x', 'y', 'width', 'height'].forEach((k) => {
-          const v = c.p[k];
+          const v = p[k];
           if (v === undefined || v === '' || R.isExpr(v)) return;   // 公式（居中/贴边）不动
           const n = parseFloat(v);
-          if (Number.isFinite(n)) c.p[k] = R.round(k === 'x' || k === 'width' ? n * sx : n * sy);
+          if (Number.isFinite(n)) p[k] = R.round(k === 'x' || k === 'width' ? n * sx : n * sy);
         });
       });
     }

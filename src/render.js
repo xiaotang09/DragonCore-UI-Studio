@@ -126,6 +126,27 @@
      layoutOf 用 evalNumCheck 把它转成「坐标待定」标记，画布上不再静默落到 0。 */
   let evalUnresolved = false;
 
+  /* 预览变量：当前会话 simMock 优先；按界面持久化的预览默认值（DC.prefs.previewVarsByDoc）兜底。
+     dc_preview_state 设置后重启编辑器仍能展示预览值，不写入项目 YML。 */
+  function previewStoreMap() {
+    try { const v = DC.prefs && DC.prefs.get ? DC.prefs.get('previewVarsByDoc') : null; return v && typeof v === 'object' ? v : null; } catch (e) { return null; }
+  }
+  function activePreviewMock() {
+    try {
+      if (S.simMock && (!S._previewMockDoc || S._previewMockDoc === S.active)) return S.simMock;
+      const m = previewStoreMap();
+      return m && S.active && m[S.active] ? m[S.active] : null;
+    } catch (e) { return null; }
+  }
+  function previewVar(name) {
+    const m = activePreviewMock();
+    return m && m.vars && m.vars[name] !== undefined ? m.vars[name] : undefined;
+  }
+  function previewPlayer(name) {
+    const m = activePreviewMock();
+    return m && m.player && m.player[name] !== undefined ? m.player[name] : undefined;
+  }
+
   /* 引号外替换：只改写字符串字面量之外的部分，避免 '文本$xx' 被改坏 */
   function replaceOutsideQuotes(s, re, fn) {
     let out = '', start = 0, i = 0;
@@ -180,7 +201,7 @@
 
     // 模拟数据：F5 模拟时把 方法.取变量('x') 换成 mock 数字，便于看条件/进度条
     body = body.replace(/方法\s*\.\s*取变量\(\s*['"]([^'"]+)['"]\s*\)/g, (m, name) => {
-      const raw = S.simMock && S.simMock.vars ? S.simMock.vars[name] : undefined;
+      const raw = previewVar(name);
       const v = raw === undefined || raw === null || raw === '' ? NaN : Number(raw);
       if (!Number.isFinite(v)) evalUnresolved = true;
       return Number.isFinite(v) ? '(' + v + ')' : m;
@@ -190,7 +211,7 @@
     // F5 模拟优先用 mock 值；没有 mock 值时标记「待定」，位置类字段不再静默按 0 画。
     body = replaceOutsideQuotes(body, /(界面变量|全局变量|局部变量)\s*\.\s*([\w\u4e00-\u9fa5]+)|\$([\w\u4e00-\u9fa5]+)/g, (m, scope, name, short) => {
       const key = scope ? (scope + '.' + name) : ('界面变量.' + short);
-      const raw = S.simMock && S.simMock.vars ? S.simMock.vars[key] : undefined;
+      const raw = previewVar(key);
       const v = raw === undefined || raw === null || raw === '' ? NaN : Number(raw);
       if (Number.isFinite(v)) return '(' + v + ')';
       evalUnresolved = true;
@@ -206,7 +227,7 @@
           if (typeof S.animClock === 'number') return '(' + S.animClock + ')';
           return '(' + Math.max(0, Date.now() - BOOT) + ')';
         }
-        const mock = S.simMock && S.simMock.player ? S.simMock.player[name] : undefined;
+        const mock = previewPlayer(name);
         if (mock !== undefined && mock !== null && mock !== '' && Number.isFinite(Number(mock))) return '(' + Number(mock) + ')';
         return '(' + (SIM_DEFAULTS[name] !== undefined ? SIM_DEFAULTS[name] : 0) + ')';
       });
@@ -224,6 +245,7 @@
     try {
       const f = getCompiled(body);
       const v = f(canvasW(), canvasH(), (n, p) => compVal(n, p, depth + 1), EXPR_HELPERS);
+      if (typeof v === 'boolean') return v ? 1 : 0;
       if (!Number.isFinite(v)) { evalUnresolved = true; return fallback === undefined ? 0 : fallback; }
       return v;
     } catch (e) { evalUnresolved = true; return fallback === undefined ? 0 : fallback; }
@@ -359,21 +381,24 @@
     let s = String(raw === undefined || raw === null ? '' : raw).replace(/co\|\s*方法/g, '方法');
     // 先折叠取变量，再解析合并文本，这样 合并文本('金币: ',取变量(...)) 也能显示成可读预览
     s = s.replace(/方法\s*\.\s*取变量\(\s*['"]([^'"]+)['"]\s*\)/g, (m, name) => {
-      const v = S.simMock && S.simMock.vars ? S.simMock.vars[name] : undefined;
+      const v = previewVar(name);
       return v !== undefined && v !== null && v !== '' ? String(v) : '{' + name + '}';
     });
+    // {变量} 占位符在模拟预览时用 mock 值替换（仅编辑器预览，不改项目数据）
+    s = s.replace(/\{([A-Za-z_\u4e00-\u9fa5][\w\u4e00-\u9fa5]*)\}/g, (m, name) => {
+      const v = previewVar(name);
+      return v !== undefined && v !== null && v !== '' ? String(v) : m;
+    });
     s = s.replace(/方法\s*\.\s*玩家名/g, () => {
-      const n = S.simMock && S.simMock.player ? S.simMock.player['玩家名'] : '';
+      const n = previewPlayer('玩家名');
       return n !== undefined && n !== null && n !== '' ? String(n) : '{玩家名}';
     });
     // F5 模拟数据：把玩家数值方法替换成 mock 值，让“16 / 20”这种文本真的显示出来
-    if (S.simMock && S.simMock.player) {
-      s = s.replace(/方法\s*\.\s*(玩家血量|玩家最大血量|玩家饱食度|玩家氧气值|玩家经验|玩家等级|玩家护甲值)\s*(\(\s*\))?/g,
-        (m, name) => {
-          const v = S.simMock.player[name];
-          return v !== undefined && v !== null && v !== '' ? String(v) : m;
-        });
-    }
+    s = s.replace(/方法\s*\.\s*(玩家血量|玩家最大血量|玩家饱食度|玩家氧气值|玩家经验|玩家等级|玩家护甲值)\s*(\(\s*\))?/g,
+      (m, name) => {
+        const v = previewPlayer(name);
+        return v !== undefined && v !== null && v !== '' ? String(v) : m;
+      });
     s = s.replace(/方法\s*\.\s*到整数\(\s*(-?\d+(?:\.\d+)?)\s*\)/g, (m, n) => String(Math.trunc(Number(n))));
     s = s.replace(/方法\s*\.\s*取文本长度\(\s*(['"])([\s\S]*?)\1\s*\)/g, (m, q, t) => String(String(t).length));
     // 合并文本 / 合并加入文本：参数是字面量、数字或 {变量} 时直接拼出预览
@@ -964,6 +989,14 @@
     } else {
       delete rec.root.dataset.hidden;
     }
+    /* visible 也可以是动态表达式（例如签到状态：方法.取变量('...') == 3）。
+       编辑器在模拟/预览变量下求值，0 视为隐藏；状态切换后 draw 会重新计算。 */
+    let dynHidden = false;
+    if (typeof vis === 'string' && vis && vis !== 'true' && vis !== 'false' && vis !== '1' && vis !== '0' && isExpr(vis)) {
+      /* 没注入模拟变量时默认隐藏（fallback 0）：状态覆盖层等待实际值/预览值，不把多种状态叠在一起 */
+      try { dynHidden = evalNum(vis, 1, 0) === 0; } catch (e) { dynHidden = true; }
+    } else if (vis === 0) dynHidden = true;
+    if (dynHidden) rec.root.dataset.dynHidden = '1'; else delete rec.root.dataset.dynHidden;
   }
 
   /* V3 问题角标：空文本 / 缺图（!）/ 表达式坐标待定（?），点击看说明 */
@@ -1070,7 +1103,7 @@
       const gaOn = gp.length > 0 && gp[gp.length - 1] === c.id;
       if (vc.cGe !== geOn) { vc.cGe = geOn; cls.toggle('group-entered', geOn); }
       if (vc.cGa !== gaOn) { vc.cGa = gaOn; cls.toggle('group-active', gaOn); }
-      const disp = ((S.preview || S.sim) && (c.p.visible === false || c.p.visible === 'false')) ? 'none' : '';
+      const disp = (((S.preview || S.sim) && (c.p.visible === false || c.p.visible === 'false')) || rec.root.dataset.dynHidden === '1') ? 'none' : '';
       if (vc.disp !== disp) { vc.disp = disp; rec.root.style.display = disp; }
     });
 

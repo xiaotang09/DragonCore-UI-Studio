@@ -1357,11 +1357,12 @@
         e.stopPropagation();
         const label = a.name || a.path;
         const msg = used
-          ? '素材「' + label + '」正被 ' + used + ' 个组件使用，删除后这些组件会缺图。确定删除？'
-          : '删除素材「' + label + '」？删除后无法撤销。';
-        const yes = await DC.confirm(msg, { danger: true, okText: '删除' });
+          ? '素材「' + label + '」正被 ' + used + ' 个组件使用，移入回收站后这些组件会暂时缺图。确定移入回收站？'
+          : '把素材「' + label + '」移入回收站？可在「素材工作台 → 回收站」恢复。';
+        const yes = await DC.confirm(msg, { danger: true, okText: '移入回收站' });
         if (!yes) return;
-        await DC.assets.remove(a.path);
+        await DC.assets.trash(a.path);
+        DC.toast('已移入回收站，可在素材工作台恢复', 'ok');
         renderAssets();
         R.draw();
       };
@@ -1493,15 +1494,16 @@
           }
         });
         items.push({
-          label: '删除素材',
+          label: '移入回收站',
           danger: true,
           act: async () => {
             const ok = await DC.confirm(
-              '删除素材「' + a.path + '」？' + (used ? '\n\n有 ' + used + ' 个组件正在用它，删除后会变成占位框。' : ''),
-              { danger: true, okText: '删除' }
+              '把素材「' + a.path + '」移入回收站？' + (used ? '\n\n有 ' + used + ' 个组件正在用它，移入回收站后会暂时变成占位框，可在素材工作台恢复。' : '\n\n可在「素材工作台 → 回收站」恢复。'),
+              { danger: true, okText: '移入回收站' }
             );
             if (!ok) return;
-            await DC.assets.remove(a.path);
+            await DC.assets.trash(a.path);
+            DC.toast('已移入回收站，可在素材工作台恢复', 'ok');
             renderAssets();
             R.draw();
           }
@@ -2732,18 +2734,15 @@
       const n = picked.size;
       const used = [...picked].filter((p) => (assetUsage()[p] || 0) > 0).length;
       const ok = await DC.confirm(
-        '删除选中的 ' + n + ' 个素材？' + (used ? '\n\n其中 ' + used + ' 个正被组件使用，删掉后会变成占位框。' : ''),
-        { danger: true, okText: '删除 ' + n + ' 个' }
+        '把选中的 ' + n + ' 个素材移入回收站？' + (used ? '\n\n其中 ' + used + ' 个正被组件使用，移入后暂时会变成占位框，可在素材工作台恢复。' : '\n\n可在「素材工作台 → 回收站」恢复。'),
+        { danger: true, okText: '移入回收站' }
       );
       if (!ok) return;
-      for (const p of [...picked]) {
-        try { await DC.assets.remove(p); }
-        catch (e) { diag('assets', '删除选中素材失败：' + p, e); }
-      }
+      const trashed = await DC.assets.trashMany([...picked]);
       picked.clear();
       renderAssets();
       R.draw();
-      DC.toast('已删除 ' + n + ' 个素材', 'ok');
+      DC.toast('已移入回收站 ' + trashed + ' 个素材，可在素材工作台恢复', 'ok');
     };
 
     const cp2 = $('btn-clear-picked');

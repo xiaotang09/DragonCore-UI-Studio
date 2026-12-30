@@ -5,7 +5,7 @@
 (function () {
   const DC = (window.DC = window.DC || {});
 
-  DC.VERSION = '1.1.0';
+  DC.VERSION = '1.2.0';
 
   /* v1.0.0 性能打点：启动分段与最近一次渲染耗时 */
   const PERF_T0 = (typeof window.__dcT0 === 'number') ? window.__dcT0 : ((window.performance && performance.now) ? performance.now() : 0);

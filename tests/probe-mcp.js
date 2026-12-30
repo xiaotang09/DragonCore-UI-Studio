@@ -196,7 +196,7 @@ async function run() {
   ok('探针 · notifications/initialized 返回 202', r.status === 202);
   r = await rpc(2, 'tools/list', {});
   const tools = (r.json && r.json.result && r.json.result.tools) || [];
-  ok('探针 · tools/list 返回 61 个工具', tools.length === 61, String(tools.length));
+  ok('探针 · tools/list 返回 71 个工具', tools.length === 71, String(tools.length));
 
   r = await rpc(3, 'resources/list', {});
   const resList = (r.json && r.json.result && r.json.result.resources) || [];
@@ -351,7 +351,7 @@ async function run() {
 
   /* ---------- 自检 / 只读权限 / 自动保存 ---------- */
   const selfTest = await mgr.test();
-  ok('探针 · 管理器自检通过（工具数 61）', !!selfTest && selfTest.ok && selfTest.tools === 61, JSON.stringify(selfTest));
+  ok('探针 · 管理器自检通过（工具数 71）', !!selfTest && selfTest.ok && selfTest.tools === 71, JSON.stringify(selfTest));
 
   await mgr.setConfig({ readOnly: true });
   await sleep(120);

@@ -47,7 +47,8 @@
     defaultCanvasH: 270,
     defaultMatch: 'GuiInventory',
     activeWorkspace: 'design',
-    keymap: {}
+    keymap: {},
+    previewVarsByDoc: {}
   };
 
   const ENUMS = {
@@ -115,6 +116,25 @@
         if (!v || typeof v !== 'object' || Array.isArray(v)) v = {};
         const clean = {};
         Object.keys(v).forEach((kk) => { if (typeof v[kk] === 'string' && v[kk].trim()) clean[kk] = v[kk].trim(); });
+        v = clean;
+      } else if (k === 'previewVarsByDoc') {
+        // 预览变量（按界面 id 保存，仅编辑器预览用，不写入项目 YML）
+        if (!v || typeof v !== 'object' || Array.isArray(v)) v = {};
+        const clean = {};
+        Object.keys(v).forEach((docId) => {
+          const rec = v[docId];
+          if (!rec || typeof rec !== 'object') return;
+          const vars = {}, player = {};
+          if (rec.vars && typeof rec.vars === 'object') Object.keys(rec.vars).forEach((kk) => {
+            const vv = rec.vars[kk];
+            if (vv !== undefined && vv !== null && (typeof vv === 'string' || typeof vv === 'number' || typeof vv === 'boolean')) vars[kk] = vv;
+          });
+          if (rec.player && typeof rec.player === 'object') Object.keys(rec.player).forEach((kk) => {
+            const vv = rec.player[kk];
+            if (vv !== undefined && vv !== null && (typeof vv === 'string' || typeof vv === 'number' || typeof vv === 'boolean')) player[kk] = vv;
+          });
+          clean[docId] = { vars: vars, player: player };
+        });
         v = clean;
       } else if (typeof DEFAULTS[k] === 'string') {
         v = String(v);

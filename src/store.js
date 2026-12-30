@@ -454,7 +454,7 @@
     doc, docList, comps, byId, byName, selected, childrenOf, descendantsOf,
     nextName, uniqueName, transaction, addComp, addComps, removeComps, duplicate,
     reorder, setProp, setProps, patchComp, addDoc, removeDoc, loadProject,
-    undo, redo, canUndo, canRedo, resetHistory, pushHistory, pushSnapshot, pushProjectHistory, snapshot,
+    undo, redo, canUndo, canRedo, resetHistory, pushHistory, pushSnapshot, pushProjectHistory, snapshot, restore,
     historyList, historyTrimmed, gotoHistory, historyState, restoreHistory, invalidateDocPool
   };
 })();
