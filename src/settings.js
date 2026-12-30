@@ -377,9 +377,9 @@
     })(), '网格 大小 间距');
     row(b, '透明棋盘格', '画布底色显示为棋盘格，方便看透明贴图。', (() => { const w = el('div'); toggle(w, 'checker'); return w; })(), '棋盘格 透明 背景');
     row(b, '标尺刻度', '在画布顶部和左侧显示刻度线。', (() => { const w = el('div'); toggle(w, 'rulers'); return w; })(), '标尺 刻度 尺寸');
-    row(b, 'scale 缩放锚点', 'wiki 只写“缩放大小”，不同龙核版本可能按中心或左上角缩放。只影响编辑器预览，不写入 YML。', (() => {
+    row(b, 'scale 缩放锚点', '龙核客户端按左上角缩放（x/y 为左上角，缩放后向右下延伸）。只影响编辑器预览，不写入 YML。', (() => {
       const w = el('div');
-      seg(w, 'scaleAnchor', [{ v: 'center', n: '中心（默认）' }, { v: 'topleft', n: '左上角' }]);
+      seg(w, 'scaleAnchor', [{ v: 'topleft', n: '左上角（默认·与游戏一致）' }, { v: 'center', n: '中心' }]);
       return w;
     })(), 'scale 缩放 锚点 中心 左上');
     row(b, '选中框样式', '高对比样式在浅色项目背景上更清楚。', (() => {

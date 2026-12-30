@@ -243,8 +243,8 @@
       '<p>label 组件的「文本」支持三类动态内容：</p>',
       '<table class="hd-t">',
       '<tr><td><code>%player_name%</code></td><td>PlaceholderAPI 变量，装了对应扩展就有值</td></tr>',
-      '<tr><td><code>{快捷变量}</code></td><td>点文本行尾 <code>{}</code> 按钮插入，如 {player_name}</td></tr>',
-      '<tr><td><code>方法.取变量(\'金币\')</code></td><td>读客户端缓存的变量；先在 Functions.open 里 更新变量值，刷新为异步发包，下一次读取才可能拿到新值</td></tr>',
+      '<tr><td><code>方法.取变量(\'player_name\')</code></td><td>点文本行尾 <code>{}</code> 按钮插入（会自动包成 <code>方法.合并文本(...)</code>）；变量值来自服务端 PlaceholderAPI，先在 Functions.open 里 更新变量值，刷新为异步发包，下一次读取才可能拿到新值</td></tr>',
+      '<tr><td><code>{player_name}</code></td><td>仅编辑器预览用的简写，<b>龙核客户端不识别</b>，导出到游戏会原样显示；请用行尾 <code>{}</code> 按钮或「自动修复」转成 <code>方法.取变量(...)</code></td></tr>',
       '</table>',
       '<p>给个别文字上色：在文本框里选中那几个字，点行尾 <b>A</b> 按钮选颜色，会自动写 § 颜色码，不用手写。整段文字的基础色在「文字色」字段（带调色盘和屏幕取色）。</p>'
     ].join('')],

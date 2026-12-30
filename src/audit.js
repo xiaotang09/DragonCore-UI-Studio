@@ -352,6 +352,23 @@
       .replace(/§#(?![0-9a-fA-F]{6})[0-9a-fA-F]*/g, '')
       .replace(/[§&][^0-9a-fk-orA-F#§]/gi, '');
     const hasBadCode = (v) => !!(DC.colorCodes && DC.colorCodes.invalidCodes && DC.colorCodes.invalidCodes(v).length);
+    /* {变量} 只是编辑器预览写法，龙核客户端只认 方法.取变量('x') / 方法.合并文本(...)：自动转成表达式 */
+    const varExpr = (s) => {
+      const str = String(s);
+      const re = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
+      if (!re.test(str)) return null;
+      re.lastIndex = 0;
+      const parts = [];
+      let last = 0, m;
+      while ((m = re.exec(str))) {
+        if (m.index > last) parts.push({ lit: str.slice(last, m.index) });
+        parts.push({ key: m[1] });
+        last = re.lastIndex;
+      }
+      if (last < str.length) parts.push({ lit: str.slice(last) });
+      if (parts.length === 1 && parts[0].key) return "方法.取变量('" + parts[0].key + "')";
+      return '方法.合并文本(' + parts.map((p) => p.key ? "方法.取变量('" + p.key + "')" : "'" + p.lit.replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'").join(',') + ')';
+    };
     store.transaction(() => {
       docs.forEach((d) => {
         if (!d) return;
@@ -412,6 +429,20 @@
                 return nt;
               }
               return t;
+            });
+          }
+          if (c.type === 'label') {
+            ['texts', 'text'].forEach((k) => {
+              if (Array.isArray(c.p[k])) {
+                c.p[k] = c.p[k].map((t) => {
+                  const nx = typeof t === 'string' ? varExpr(t) : null;
+                  if (nx) fixes.push(d.name + '「' + c.name + '」：{变量} → ' + nx);
+                  return nx || t;
+                });
+              } else if (typeof c.p[k] === 'string') {
+                const nx = varExpr(c.p[k]);
+                if (nx) { fixes.push(d.name + '「' + c.name + '」：{变量} → ' + nx); c.p[k] = nx; }
+              }
             });
           }
           if (typeof c.p.text === 'string' && hasBadCode(c.p.text)) {

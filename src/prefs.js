@@ -31,7 +31,7 @@
     gridSize: 18,
     checker: true,
     rulers: false,
-    scaleAnchor: 'center',
+    scaleAnchor: 'topleft',
     sel: 'accent',
     wheel: 'zoom',
     snap: true,
@@ -165,6 +165,13 @@
       let oldWheel = '';
       try { oldWheel = localStorage.getItem('dcstudio.wheel') || ''; } catch (e) { /* ignore */ }
       if (['zoom', 'scroll'].indexOf(oldWheel) >= 0) raw.wheel = oldWheel;
+    }
+    // 龙核客户端 label 按左上角缩放：旧版默认存的 center 一次性迁到 topleft，否则预览与游戏错位
+    let anchorMigrated = false;
+    try { anchorMigrated = localStorage.getItem('dcstudio.scaleAnchorMigrated') === '1'; } catch (e) { /* ignore */ }
+    if (!anchorMigrated) {
+      if (raw && raw.scaleAnchor === 'center') raw.scaleAnchor = 'topleft';
+      try { localStorage.setItem('dcstudio.scaleAnchorMigrated', '1'); } catch (e) { /* ignore */ }
     }
     const out = sanitize(raw);
     if (!had) { try { localStorage.setItem(KEY, JSON.stringify(out)); } catch (e) { /* ignore */ } }

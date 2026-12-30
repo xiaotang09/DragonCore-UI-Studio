@@ -108,6 +108,19 @@
       warns.push(`「${badFmt[0].name}」等 ${badFmt.length} 个组件的格式码写在表达式外面（游戏会报「错误的方法名: n/r」）；导出时会自动剥离，需要格式请选中引号里的文字再加`);
     }
 
+    // {变量} 只是编辑器预览写法：龙核客户端只认 方法.取变量('x') / 方法.合并文本(...)，{var} 在游戏里会原样显示
+    const braceVars = d.comps.filter((c) => {
+      if (c.type !== 'label') return false;
+      const vals = [];
+      if (typeof c.p.texts === 'string') vals.push(c.p.texts);
+      if (Array.isArray(c.p.texts)) vals.push.apply(vals, c.p.texts);
+      if (typeof c.p.text === 'string') vals.push(c.p.text);
+      return vals.some((v) => /\{[A-Za-z_][A-Za-z0-9_]*\}/.test(String(v)) && String(v).indexOf('方法.') < 0);
+    });
+    if (braceVars.length) {
+      warns.push(`「${braceVars[0].name}」等 ${braceVars.length} 个文本用了 {变量} 写法：龙核客户端不识别，游戏里会原样显示；请改用行尾 {} 按钮插入 方法.取变量('变量名')，或用「自动修复」一键转换`);
+    }
+
     // 自定义槽位未登记（项目级栏位注册表 / sharedSlots / 单界面规则都算）
     const pj = S.project || (DC.projects && DC.projects.active && DC.projects.active()) || null;
     const regIds = new Set(((pj && pj.slotRegistry) || []).map((x) => String(x.identifier || '')));

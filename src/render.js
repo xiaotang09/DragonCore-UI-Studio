@@ -65,8 +65,8 @@
     if (!S.exporting && S.guiSim) return S.guiSim.screenH;
     return canvasH();
   }
-  /* scale 锚点：wiki 只写「缩放大小」，不同龙核版本可能按中心/左上缩放。
-     默认按官方教程布局用中心；设置页可切到左上做对照，只影响编辑器预览。 */
+  /* scale 锚点：反编译 DragonCore 2.6.2.9 客户端 LabelComponent.render 确认
+     glTranslate(x, y) 之后才 glScale(scale)，即左上角锚点。默认按左上角，与游戏一致；只影响编辑器预览。 */
   function scaleAtTopLeft() {
     return !!(DC.prefs && DC.prefs.get('scaleAnchor') === 'topleft');
   }
@@ -379,34 +379,16 @@
 
   function displayText(raw) {
     let s = String(raw === undefined || raw === null ? '' : raw).replace(/co\|\s*方法/g, '方法');
-    // 先折叠取变量，再解析合并文本，这样 合并文本('金币: ',取变量(...)) 也能显示成可读预览
-    s = s.replace(/方法\s*\.\s*取变量\(\s*['"]([^'"]+)['"]\s*\)/g, (m, name) => {
-      const v = previewVar(name);
-      return v !== undefined && v !== null && v !== '' ? String(v) : '{' + name + '}';
-    });
-    // {变量} 占位符在模拟预览时用 mock 值替换（仅编辑器预览，不改项目数据）
-    s = s.replace(/\{([A-Za-z_\u4e00-\u9fa5][\w\u4e00-\u9fa5]*)\}/g, (m, name) => {
-      const v = previewVar(name);
-      return v !== undefined && v !== null && v !== '' ? String(v) : m;
-    });
-    s = s.replace(/方法\s*\.\s*玩家名/g, () => {
-      const n = previewPlayer('玩家名');
-      return n !== undefined && n !== null && n !== '' ? String(n) : '{玩家名}';
-    });
-    // F5 模拟数据：把玩家数值方法替换成 mock 值，让“16 / 20”这种文本真的显示出来
-    s = s.replace(/方法\s*\.\s*(玩家血量|玩家最大血量|玩家饱食度|玩家氧气值|玩家经验|玩家等级|玩家护甲值)\s*(\(\s*\))?/g,
-      (m, name) => {
-        const v = previewPlayer(name);
-        return v !== undefined && v !== null && v !== '' ? String(v) : m;
-      });
-    s = s.replace(/方法\s*\.\s*到整数\(\s*(-?\d+(?:\.\d+)?)\s*\)/g, (m, n) => String(Math.trunc(Number(n))));
-    s = s.replace(/方法\s*\.\s*取文本长度\(\s*(['"])([\s\S]*?)\1\s*\)/g, (m, q, t) => String(String(t).length));
-    // 合并文本 / 合并加入文本：参数是字面量、数字或 {变量} 时直接拼出预览
-    s = s.replace(/方法\s*\.\s*(合并文本|合并加入文本)\s*\(([^()]*)\)/g, (m, fn, args) => {
+    // 合并文本 / 合并加入文本：参数可以是字面量、数字、{变量} 或嵌套的 方法.取变量('x') / 玩家数值方法
+    s = s.replace(/方法\s*\.\s*(合并文本|合并加入文本)\s*\(((?:[^()]|\([^()]*\))*)\)/g, (m, fn, args) => {
       const vals = [];
       let i = 0;
       const n = args.length;
       const skipWs = () => { while (i < n && /\s/.test(args[i])) i++; };
+      const preview = (name) => {
+        const v = previewVar(name);
+        return v !== undefined && v !== null && v !== '' ? String(v) : '{' + name + '}';
+      };
       while (i < n) {
         skipWs();
         if (i >= n) break;
@@ -420,11 +402,21 @@
           let j = i + 1;
           while (j < n && args[j] !== '}') j++;
           if (j >= n) return m;
-          vals.push(args.slice(i, j + 1)); i = j + 1;
+          vals.push(preview(args.slice(i + 1, j))); i = j + 1;
         } else if (/[-\d.]/.test(ch)) {
           let j = i;
           while (j < n && /[-\d.]/.test(args[j])) j++;
           vals.push(args.slice(i, j)); i = j;
+        } else if (args.slice(i).startsWith('方法')) {
+          const sub = args.slice(i).match(/^方法\s*\.\s*([A-Za-z_\u4e00-\u9fa5]+)\s*(?:\(\s*(?:['"]([^'"]+)['"])?\s*\))?/);
+          if (!sub) return m;
+          const fnName = sub[1];
+          let v;
+          if (fnName === '取变量') v = previewVar(sub[2]);
+          else if (fnName === '玩家名') v = previewPlayer('玩家名');
+          else v = previewPlayer(fnName);
+          vals.push(v !== undefined && v !== null && v !== '' ? String(v) : (fnName === '取变量' ? '{' + sub[2] + '}' : '{' + fnName + '}'));
+          i += sub[0].length;
         } else {
           return m;
         }
@@ -435,6 +427,26 @@
       if (fn === '合并加入文本') { const sep = vals.shift(); return vals.join(sep); }
       return vals.join('');
     });
+    // 单独的 取变量 / 玩家名 / 玩家数值方法
+    s = s.replace(/方法\s*\.\s*取变量\(\s*['"]([^'"]+)['"]\s*\)/g, (m, name) => {
+      const v = previewVar(name);
+      return v !== undefined && v !== null && v !== '' ? String(v) : '{' + name + '}';
+    });
+    s = s.replace(/\{([A-Za-z_\u4e00-\u9fa5][\w\u4e00-\u9fa5]*)\}/g, (m, name) => {
+      const v = previewVar(name);
+      return v !== undefined && v !== null && v !== '' ? String(v) : m;
+    });
+    s = s.replace(/方法\s*\.\s*玩家名/g, () => {
+      const n = previewPlayer('玩家名');
+      return n !== undefined && n !== null && n !== '' ? String(n) : '{玩家名}';
+    });
+    s = s.replace(/方法\s*\.\s*(玩家血量|玩家最大血量|玩家饱食度|玩家氧气值|玩家经验|玩家等级|玩家护甲值)\s*(\(\s*\))?/g,
+      (m, name) => {
+        const v = previewPlayer(name);
+        return v !== undefined && v !== null && v !== '' ? String(v) : m;
+      });
+    s = s.replace(/方法\s*\.\s*到整数\(\s*(-?\d+(?:\.\d+)?)\s*\)/g, (m, n) => String(Math.trunc(Number(n))));
+    s = s.replace(/方法\s*\.\s*取文本长度\(\s*(['"])([\s\S]*?)\1\s*\)/g, (m, q, t) => String(String(t).length));
     // 嵌套方法调用从最内层开始折叠成占位符，避免画布上显示一长串公式
     for (let i = 0; i < 6; i++) {
       const next = s.replace(/方法\s*\.\s*[A-Za-z_\u4e00-\u9fa5]+\([^()]*\)/g, (m) => '⟨' + m.slice(0, m.indexOf('(')) + '⟩');
