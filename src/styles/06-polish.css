@@ -456,3 +456,157 @@ body.mcp-capture-clean .comp.is-frozen>.comp-inner{opacity:1!important}
 .mcp-client-path{font-size:var(--fs-xs);color:var(--text-dim);font-family:ui-monospace,Consolas,monospace;word-break:break-all}
 body.mcp-capture-clean .issue-badge{display:none!important}
 body.mcp-capture-clean .tx-missing{background:transparent!important;border-color:transparent!important;color:transparent!important}
+
+/* ============ 设置 → AI 连接 面板美化（1.2.0） ============ */
+.mcp-panel{display:flex;flex-direction:column;gap:12px;padding:4px 0 12px}
+.mcp-panel .mcp-row{flex-direction:column;align-items:stretch;gap:10px;padding:14px 16px;margin:0;border:1px solid var(--line);border-radius:calc(var(--radius-lg) + 2px);background:var(--panel-2);box-shadow:inset 0 1px 0 rgba(255,255,255,.02);transition:border-color .15s ease,box-shadow .15s ease}
+.mcp-panel .mcp-row:hover{border-color:color-mix(in srgb,var(--accent) 26%,var(--line));box-shadow:var(--shadow-sm,0 2px 10px rgba(0,0,0,.12))}
+.mcp-panel .mcp-row:last-child{border-bottom:1px solid var(--line)}
+.mcp-panel .mcp-row .set-row-info{display:flex;flex-direction:column;gap:3px}
+.mcp-panel .mcp-row .set-row-info b{font-size:var(--fs-md);font-weight:600;letter-spacing:.01em}
+.mcp-panel .mcp-row .set-row-info span{font-size:var(--fs-sm);color:var(--muted);line-height:1.6;margin:0}
+.mcp-panel .mcp-row .set-row-ctl{flex:1 1 auto;align-items:stretch;justify-content:flex-start;width:100%}
+.mcp-panel .mcp-k{font-size:var(--fs-xs);color:var(--muted);letter-spacing:.02em}
+
+/* —— 顶部一键接入 hero —— */
+.mcp-quick{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px 18px;margin:0;border:1px solid var(--accent-line);border-radius:calc(var(--radius-lg) + 4px);background:linear-gradient(135deg,rgba(var(--accent-rgb),.16),rgba(var(--accent-rgb),.04) 55%,transparent),var(--panel-2)}
+.mcp-quick::after{content:"";position:absolute;right:-40px;top:-60px;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,rgba(var(--accent-rgb),.18),transparent 70%);pointer-events:none}
+.mcp-quick-info{min-width:0;flex:1 1 360px;display:flex;flex-direction:column;gap:6px;position:relative;z-index:1}
+.mcp-quick-title{display:flex;align-items:center;gap:8px}
+.mcp-quick-title b{font-size:calc(var(--fs-md) + 1px);font-weight:650;letter-spacing:.01em}
+.mcp-spark{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;background:rgba(var(--accent-rgb),.16);color:var(--accent-text,#fff);border:1px solid var(--accent-line);font-size:14px;line-height:1;flex:0 0 auto}
+.mcp-steps{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:2px}
+.mcp-step{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--muted)}
+.mcp-step i{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:var(--panel-3);border:1px solid var(--line);color:var(--text-dim,var(--muted));font-style:normal;font-size:10px;font-weight:600;flex:0 0 auto}
+.mcp-quick-acts{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;position:relative;z-index:1}
+.mcp-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.mcp-field-label{font-size:var(--fs-xs);color:var(--muted);line-height:1.2}
+.mcp-main-btn{height:28px;padding:0 14px;border-radius:8px;font-weight:600;box-shadow:0 4px 14px -6px rgba(var(--accent-rgb),.7)}
+
+/* —— 连接状态 —— */
+.mcp-status-ctl{width:100%;display:flex;flex-direction:column;gap:8px}
+.mcp-status-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.mcp-status{flex:1 1 320px;min-width:0;display:flex;align-items:flex-start;gap:8px;font-size:var(--fs-sm);color:var(--muted);line-height:1.55;text-align:left;word-break:break-all}
+.mcp-status::before{content:"";flex:0 0 auto;width:8px;height:8px;margin-top:5px;border-radius:50%;background:var(--text-dim,#8a94a6);box-shadow:0 0 0 3px color-mix(in srgb,var(--text-dim,#8a94a6) 18%,transparent)}
+.mcp-status.on{color:var(--text)}
+.mcp-status.on::before{background:var(--green,#3ecf8e);box-shadow:0 0 0 3px rgba(62,207,142,.18);animation:mcp-breathe 2.4s ease-in-out infinite}
+.mcp-status.err{color:var(--red,#f2555a)}
+.mcp-status.err::before{background:var(--red,#f2555a);box-shadow:0 0 0 3px rgba(242,85,90,.18)}
+@keyframes mcp-breathe{0%,100%{box-shadow:0 0 0 3px rgba(62,207,142,.18)}50%{box-shadow:0 0 0 5px rgba(62,207,142,.06)}}
+@media (prefers-reduced-motion:reduce){.mcp-status.on::before{animation:none}}
+.mcp-status-ctl .btn.primary.on{height:26px;padding:0 12px;border-radius:999px}
+
+/* —— 地址与令牌：键值行 —— */
+.mcp-addr{display:flex;flex-direction:column;gap:8px;min-width:0;max-width:none;width:100%}
+.mcp-kv{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 10px;border:1px solid var(--line-soft,var(--line));border-radius:8px;background:var(--panel)}
+.mcp-kv > .mcp-k{flex:0 0 72px}
+.mcp-val{flex:1;min-width:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mcp-val .set-path{flex:1 1 220px;min-width:0;word-break:break-all;font-family:ui-monospace,Consolas,monospace;font-size:var(--fs-sm);padding:4px 8px;background:var(--panel-3);border:1px solid var(--line-soft,var(--line));border-radius:6px;color:var(--code-text,var(--text));line-height:1.5;display:block}
+.mcp-token-acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mcp-code-token{letter-spacing:.02em}
+.mcp-copy-btn.copied{color:var(--green,#3ecf8e)!important;border-color:rgba(62,207,142,.4)!important;background:rgba(62,207,142,.10)!important}
+
+/* —— 接入配置 —— */
+.mcp-config{display:flex;flex-direction:column;gap:8px;min-width:0;max-width:none;width:100%}
+.mcp-cfg-bar{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.mcp-cfg-bar .select.sm{height:26px}
+.mcp-cfg-bar .mcp-field:first-child{flex:1 1 220px;min-width:0}
+.mcp-cfg-bar .mcp-field:first-child .select{width:100%;max-width:100%}
+.mcp-code-wrap{position:relative}
+.mcp-pre{margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel-3);font-size:var(--fs-xs);line-height:1.6;max-height:240px;overflow:auto;white-space:pre;font-family:ui-monospace,Consolas,monospace;color:var(--code-text,var(--text));scrollbar-width:thin}
+.mcp-test-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:2px}
+.mcp-test-out{font-size:var(--fs-xs);color:var(--muted);line-height:1.5;flex:1 1 240px}
+.mcp-test-out.ok{color:var(--green,#3ecf8e)}
+.mcp-test-out.err{color:var(--red,#f2555a)}
+
+/* —— 本机客户端助手 —— */
+.mcp-clients{display:flex;flex-direction:column;gap:8px;min-width:0;max-width:none;width:100%}
+.mcp-clients-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mcp-client-list{display:flex;flex-direction:column;gap:6px}
+.mcp-client-row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line-soft,var(--line));border-radius:8px;background:var(--panel)}
+.mcp-client-info{display:flex;flex-direction:column;gap:3px;min-width:200px;flex:1}
+.mcp-client-info b{font-size:var(--fs-sm);font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mcp-client-acts{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.mcp-empty{font-size:var(--fs-sm);color:var(--muted);padding:10px 6px;line-height:1.6;text-align:center;border:1px dashed var(--line);border-radius:8px;background:var(--panel)}
+
+/* —— 权限与安全 —— */
+.mcp-perms{display:flex;flex-direction:column;gap:10px;min-width:0;max-width:none;width:100%}
+.mcp-perm-title{font-size:var(--fs-xs);color:var(--muted);font-weight:600;letter-spacing:.04em;margin-top:2px}
+.mcp-perm-line{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.mcp-perm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.mcp-perm-item{display:flex;gap:8px;align-items:flex-start;padding:9px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:var(--panel);transition:border-color .15s,background .15s,box-shadow .15s}
+.mcp-perm-item:hover{border-color:color-mix(in srgb,var(--accent) 30%,var(--line))}
+.mcp-perm-item:has(input:checked){border-color:var(--accent-line);background:linear-gradient(180deg,rgba(var(--accent-rgb),.08),rgba(var(--accent-rgb),.02));box-shadow:inset 0 0 0 1px rgba(var(--accent-rgb),.10)}
+.mcp-perm-item input{margin-top:3px;accent-color:var(--accent);flex:0 0 auto}
+.mcp-perm-txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mcp-perm-txt b{font-size:var(--fs-sm);font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mcp-perm-txt small{font-size:var(--fs-xs);color:var(--muted);line-height:1.45}
+.mcp-tag{display:inline-flex;align-items:center;height:15px;padding:0 5px;border-radius:999px;font-style:normal;font-size:10px;font-weight:500;color:var(--muted);background:var(--panel-3);border:1px solid var(--line);white-space:nowrap}
+.mcp-perm-warn{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;padding:9px 10px;border:1px solid color-mix(in srgb,var(--red,#f2555a) 26%,var(--line));border-radius:8px;background:color-mix(in srgb,var(--red,#f2555a) 5%,var(--panel))}
+
+/* —— 视觉 / AI 视野 —— */
+.mcp-vis{display:flex;flex-direction:column;gap:10px;min-width:0;max-width:none;width:100%}
+.mcp-vis-opts{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.mcp-preview{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--panel);display:flex;flex-direction:column;gap:8px}
+.mcp-preview-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.mcp-preview-head b{font-size:var(--fs-sm);font-weight:600}
+.mcp-preview-stage{display:flex;align-items:center;justify-content:center;min-height:96px;border-radius:8px;background:var(--panel-3);border:1px solid var(--line-soft,var(--line));overflow:hidden}
+.mcp-preview-img{display:block;max-width:100%;max-height:280px;border-radius:4px;background:#000}
+.mcp-preview-meta{font-size:var(--fs-xs);color:var(--muted);line-height:1.55}
+
+/* —— 活动与审计 —— */
+.mcp-activity-wrap{display:flex;flex-direction:column;gap:8px;min-width:0;max-width:none;width:100%}
+.mcp-act-bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+.mcp-act-bar b{font-size:var(--fs-sm);font-weight:600}
+.mcp-act-actions{display:flex;gap:6px;flex-wrap:wrap}
+.mcp-act-head,.mcp-act{display:grid;grid-template-columns:64px minmax(120px,180px) 48px 56px minmax(0,1fr);gap:8px;align-items:center;font-size:var(--fs-xs)}
+.mcp-act-head{padding:2px 10px;color:var(--muted);font-size:11px;letter-spacing:.03em}
+.mcp-activity,.mcp-hist{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px;background:var(--panel);display:flex;flex-direction:column;gap:2px}
+.mcp-act{padding:5px 6px;border-radius:6px}
+.mcp-act:hover{background:var(--panel-2)}
+.mcp-act-time{color:var(--muted);font-variant-numeric:tabular-nums}
+.mcp-act-tool{font-family:ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
+.mcp-act-state{display:inline-flex;align-items:center;justify-content:center;height:18px;padding:0 6px;border-radius:999px;font-size:11px;color:var(--green,#3ecf8e);background:rgba(62,207,142,.10);border:1px solid rgba(62,207,142,.25);width:fit-content;white-space:nowrap}
+.mcp-act.err .mcp-act-state{color:var(--red,#f2555a);background:rgba(242,85,90,.10);border-color:rgba(242,85,90,.28)}
+.mcp-act.now{background:rgba(var(--accent-rgb),.10);border-radius:6px}
+.mcp-act-dur{color:var(--muted);font-variant-numeric:tabular-nums}
+.mcp-act-args{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mcp-hist .btn{margin-top:6px;align-self:flex-end}
+
+/* —— 使用指南（可折叠） —— */
+.mcp-guide{min-width:0;max-width:none;width:100%;font-size:var(--fs-sm);line-height:1.7;display:flex;flex-direction:column;gap:8px}
+.mcp-guide-body[hidden]{display:none}
+.mcp-guide-body{padding:10px 12px;border:1px solid var(--line-soft,var(--line));border-radius:8px;background:var(--panel);display:flex;flex-direction:column;gap:8px}
+.mcp-guide ol{margin:0 0 2px 18px;padding:0;display:flex;flex-direction:column;gap:4px}
+.mcp-guide-body .btn{align-self:flex-start}
+.mcp-fold-btn{align-self:flex-start}
+
+/* —— 窄窗适配 —— */
+@media (max-width:760px){
+  .mcp-quick-acts{width:100%}
+  .mcp-quick-acts .mcp-field{flex:1 1 160px}
+  .mcp-quick-acts .mcp-main-btn{flex:1 1 160px}
+  .mcp-kv{flex-direction:column;align-items:stretch;gap:4px}
+  .mcp-kv > .mcp-k{flex:none}
+  .mcp-act-head{display:none}
+  .mcp-act{grid-template-columns:56px minmax(0,1fr) 46px 52px}
+  .mcp-act-args{display:none}
+  .mcp-client-acts{width:100%}
+  .mcp-perm-grid{grid-template-columns:1fr}
+}
+
+/* —— 编辑器设置页窄窗适配：收起右侧预览与导航文字，保证 AI 等大面板有足够宽度 —— */
+@media (max-width:1100px){
+  .set-wrap{grid-template-columns:64px minmax(0,1fr)}
+  .set-side{display:none}
+  .set-nav{padding:10px 8px}
+  .set-nav-item{padding:8px 0;justify-content:center}
+  .set-nav-txt{display:none}
+  .set-nav-ico{width:auto}
+}
+@media (max-width:760px){
+  .set-wrap{grid-template-columns:minmax(0,1fr)}
+  .set-nav{display:none}
+  .set-main{padding:12px}
+  .set-sec-head{padding:12px}
+}
